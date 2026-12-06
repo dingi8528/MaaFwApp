@@ -1,5 +1,6 @@
 package com.aliothmoon.maafw.settings
 
+import com.aliothmoon.maafw.BuildConfig
 import com.aliothmoon.maafw.R
 import com.aliothmoon.maafw.domain.ControllerDefinition
 import com.aliothmoon.maafw.domain.ProjectDefinition
@@ -464,7 +465,8 @@ class SettingsViewModelTest {
         assertEquals(0, checks)
         assertEquals(0, validations)
         assertEquals("cdk-1", verified.single().cdk)
-        assertEquals("mirror-rid", verified.single().mirrorchyanRid)
+        val expectedRid = BuildConfig.MAFW_MIRRORCHYAN_RID.ifBlank { "mirror-rid" }
+        assertEquals(expectedRid, verified.single().mirrorchyanRid)
         val panel = latestPanel(viewModel)
         assertEquals(CdkStatus.Done(CdkVerification.Valid(1_900_000_000L)), panel.cdkStatus)
         assertNull(panel.updatePrompt)
