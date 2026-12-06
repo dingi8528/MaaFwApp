@@ -35,13 +35,13 @@ class ExecAgentHost(
     override fun launch(request: AgentLaunchRequest): AgentSession {
         val descriptor = readDescriptor(request.apkPath)
             ?: throw AgentLaunchException(
-                "本包未带 agent 运行时：PI 声明了 ${request.agent.childExec}，" +
-                    "但 assets 里没有 ${AgentRuntimeDescriptor.ASSET_PATH}",
+                "no agent runtime bundled: PI declares ${request.agent.childExec}, " +
+                    "but assets has no ${AgentRuntimeDescriptor.ASSET_PATH}",
             )
         val entry = descriptor.runtimes.getOrNull(request.index)
             ?: throw AgentLaunchException(
-                "agent 运行时数量不足：PI 第 ${request.index + 1} 个 agent 无对应条目" +
-                    "（描述里共 ${descriptor.runtimes.size} 条）",
+                "not enough agent runtimes: no entry for PI agent #${request.index + 1} " +
+                    "(descriptor has ${descriptor.runtimes.size})",
             )
 
         val bundleDir = when (entry.location) {
@@ -51,12 +51,12 @@ class ExecAgentHost(
         val root = bundleDir ?: request.nativeLibraryDir
         val executable = File(root, entry.executable)
         if (!executable.canExecute()) {
-            throw AgentLaunchException("agent 可执行体不可执行：${executable.absolutePath}")
+            throw AgentLaunchException("agent executable is not executable: ${executable.absolutePath}")
         }
 
         val wrapper = File(request.nativeLibraryDir, AGENT_EXEC)
         if (!wrapper.canExecute()) {
-            throw AgentLaunchException("agent 启动包装不可执行：${wrapper.absolutePath}")
+            throw AgentLaunchException("agent exec wrapper is not executable: ${wrapper.absolutePath}")
         }
 
         // identifier 恒在末位，对齐上游 Runner.cpp；它之前的部分全部来自 agent-runtime.json
@@ -83,7 +83,7 @@ class ExecAgentHost(
 
         Ln.i("ExecAgentHost: launching $command (cwd=${request.workingDir})")
         val process = runCatching { builder.start() }
-            .getOrElse { throw AgentLaunchException("agent 启动失败：${it.message}", it) }
+            .getOrElse { throw AgentLaunchException("agent launch failed: ${it.message}", it) }
         val exec = executable.absolutePath
         return ProcessAgentSession(exec, process, onOutput) { pid, exitCode ->
             onExit(AgentExit(request.index, exec, exitCode, saveCrashReport(exec, pid, exitCode)))
@@ -187,18 +187,16 @@ internal class ProcessAgentSession(
      *
      * 排在 [pumps] 之后建：上报前要等两条流读到 EOF，「已退出」那句才不会抢在 traceback 前面
      */
-    init {
-        Thread({
-            val exitCode = runCatching { process.waitFor() }.getOrElse { return@Thread }
-            if (exitExpected) return@Thread
-            Ln.e("ExecAgentHost: agent exited unexpectedly, exec=$executable pid=$pid exitCode=$exitCode")
-            pumps.forEach { pump -> runCatching { pump.join(PUMP_DRAIN_TIMEOUT_MILLIS) } }
-            runCatching { onUnexpectedExit(pid, exitCode) }
-                .onFailure { Ln.w("ExecAgentHost: agent exit dispatch failed: ${it.message}") }
-        }, "agent-exit-watch").apply {
-            isDaemon = true
-            start()
-        }
+    private val exitWatch = Thread({
+        val exitCode = runCatching { process.waitFor() }.getOrElse { return@Thread }
+        if (exitExpected) return@Thread
+        Ln.e("ExecAgentHost: agent exited unexpectedly, exec=$executable pid=$pid exitCode=$exitCode")
+        pumps.forEach { pump -> runCatching { pump.join(PUMP_DRAIN_TIMEOUT_MILLIS) } }
+        runCatching { onUnexpectedExit(pid, exitCode) }
+            .onFailure { Ln.w("ExecAgentHost: agent exit dispatch failed: ${it.message}") }
+    }, "agent-exit-watch").apply {
+        isDaemon = true
+        start()
     }
 
     override fun isAlive(): Boolean = process.isAlive
@@ -209,6 +207,10 @@ internal class ProcessAgentSession(
 
     override fun flushOutput() {
         batchers.forEach { it.flush() }
+    }
+
+    override fun awaitExitReport() {
+        runCatching { exitWatch.join(EXIT_REPORT_TIMEOUT_MILLIS) }
     }
 
     override fun close() {
@@ -228,6 +230,7 @@ internal class ProcessAgentSession(
 
         /** child 已经没了，管道里剩的读完就是 EOF；孙进程还攥着管道时不能一直等 */
         const val PUMP_DRAIN_TIMEOUT_MILLIS = 1_000L
+        const val EXIT_REPORT_TIMEOUT_MILLIS = PUMP_DRAIN_TIMEOUT_MILLIS + 1_000L
     }
 }
 

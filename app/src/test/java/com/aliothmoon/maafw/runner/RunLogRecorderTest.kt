@@ -289,6 +289,28 @@ class RunLogRecorderTest {
         )
     }
 
+    /** 任务起止标记跟着进屏上那份与会话文件，历史详情页才分得了组 */
+    @Test
+    fun `task marks reach both the screen and the session file`() = runTest(dispatcher) {
+        val runner = RecordingEventRunnerPort()
+        val recorder = recorder(runner)
+
+        recorder.begin(planOf("清体力"), ID)
+        runner.emit(RunnerEvent.Callback("Tasker.Task.Starting", """{"entry":"Sanity"}"""), taskLabel = "清体力")
+        runner.emit(RunnerEvent.Log("跑起来了"), taskLabel = "清体力")
+        runner.emit(RunnerEvent.Callback("Tasker.Task.Succeeded", """{"entry":"Sanity"}"""), taskLabel = "清体力")
+        settleRunLog()
+
+        val expected = listOf(
+            RunLogTaskMark(RunLogTaskEdge.Start, "清体力"),
+            null,
+            RunLogTaskMark(RunLogTaskEdge.Succeeded, "清体力"),
+        )
+        assertEquals(expected, recorder.runLog.value.progress.map { it.task })
+        recorder.finish(runner)
+        assertEquals(expected, sessionRecords().filterIsInstance<RunSessionRecord.Line>().map { it.task })
+    }
+
     /** 没投出去也要留一份：「昨晚为什么没跑」是查这份日志的头号问题 */
     @Test
     fun `a round that never dispatched still gets a footer`() = runTest(dispatcher) {
@@ -576,6 +598,22 @@ class RunLogRecorderTest {
 
         val text = recorder.runLog.value.all.single().text as com.aliothmoon.maafw.i18n.UiText.Resource
         assertEquals(listOf("启动"), text.args)
+    }
+
+    /** AgentExited 的 stderr 尾巴在非调试模式下也落进会话文件，避免导出包缺死因 */
+    @Test
+    fun `agent exit stderr detail reaches the session file even outside debug mode`() = runTest(dispatcher) {
+        val runner = RecordingEventRunnerPort()
+        val recorder = recorder(runner)
+
+        recorder.begin(planOf("a"), ID)
+        runner.emit(RunnerEvent.AgentOutput("""{"level":"fatal","message":"Failed to initialize logger"}""", fromStderr = true))
+        runner.emit(RunnerEvent.AgentExited(index = 0, exec = "/x/libgo-service.so", exitCode = 1, name = "go-service"))
+        recorder.finish(runner)
+
+        val exitedLine = sessionRecords().filterIsInstance<RunSessionRecord.Line>().last()
+        assertEquals(RunLogKind.Error, exitedLine.kind)
+        assertEquals("""{"level":"fatal","message":"Failed to initialize logger"}""", exitedLine.detail)
     }
 
     private fun planOf(vararg taskNames: String) = RunPlan(
