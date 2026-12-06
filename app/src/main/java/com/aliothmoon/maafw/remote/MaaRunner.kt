@@ -397,7 +397,7 @@ class MaaRunner(
         )
         if (payload.displayMode == DisplayMode.PRIMARY && !ScreenSize.isLandscape16x9(target.width, target.height)) {
             return PrepareFailure(
-                "前台模式要求横屏 16:9 画面，当前为 ${target.width}×${target.height}；请切换后台模式，或在首页调整主屏分辨率，手动打开游戏并等待横屏稳定后，从悬浮操作面板开始",
+                "foreground capture requires landscape 16:9, got ${target.width}×${target.height}",
                 outcome = RunOutcome.FOREGROUND_LANDSCAPE_REQUIRED,
                 reason = "",
             )
@@ -504,8 +504,8 @@ class MaaRunner(
             synchronized(lifecycleLock) {
                 if (!running || stopRequested || runGeneration != generation ||
                     boundControllerTarget != expected || primaryCaptureFailure != null) return@execute
-                val detail = "前台主屏尺寸变化：${expected.width}×${expected.height} → " +
-                        (actual?.let { "${it.first}×${it.second}" } ?: "采集不可用")
+                val detail = "primary capture size changed: ${expected.width}×${expected.height} → " +
+                        (actual?.let { "${it.first}×${it.second}" } ?: "capture unavailable")
                 primaryCaptureFailure = detail
                 Ln.e("MaaRunner: $detail; rejecting primary input and stopping this run")
                 // Validate and post atomically: a delayed old callback cannot stop a reused tasker.

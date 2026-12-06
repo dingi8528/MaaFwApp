@@ -10,6 +10,7 @@ import com.aliothmoon.maafw.maa.MaaStatus
 import com.aliothmoon.maafw.remote.internal.PrimaryDisplayManager
 import com.aliothmoon.maafw.remote.internal.PrimaryInputGuard
 import com.aliothmoon.maafw.remote.internal.VirtualDisplayManager
+import com.aliothmoon.maafw.runner.PrepareFailureCode
 import com.aliothmoon.maafw.runner.RunOutcome
 import com.aliothmoon.maafw.runner.RunPlanPayload
 import com.sun.jna.Pointer
@@ -179,10 +180,7 @@ class MaaRunnerControllerTargetTest {
         val failure = invoke("prepare", lib, payload())
         assertNotNull(failure)
         assertEquals(RunOutcome.FOREGROUND_LANDSCAPE_REQUIRED, field(failure!!, "outcome"))
-        val reason = field(failure, "reason") as String
-        assertTrue(reason.contains("2160×720"))
-        assertTrue(reason.contains("后台模式"))
-        assertTrue(reason.contains("调整主屏分辨率"))
+        assertTrue((field(failure, "detail") as String).contains("2160×720"))
         verify(exactly = 1) { PrimaryDisplayManager.getCaptureSize() }
         verify(exactly = 0) { lib.MaaResourceCreate() }
         verify(exactly = 0) { lib.MaaAndroidNativeControllerCreate(any()) }
@@ -194,7 +192,7 @@ class MaaRunnerControllerTargetTest {
         every { PrimaryDisplayManager.getCaptureSize() } returns (1080 to 1920)
         val failure = invoke("prepare", lib, payload().copy(screenWidth = 1920, screenHeight = 1080))!!
         assertEquals(RunOutcome.FOREGROUND_LANDSCAPE_REQUIRED, field(failure, "outcome"))
-        assertTrue((field(failure, "reason") as String).contains("手动打开游戏"))
+        assertTrue((field(failure, "detail") as String).contains("1080×1920"))
         verify(exactly = 1) { PrimaryDisplayManager.getCaptureSize() }
         verify(exactly = 0) { lib.MaaResourceCreate() }
         verify(exactly = 0) { lib.MaaAndroidNativeControllerCreate(any()) }
@@ -321,7 +319,8 @@ class MaaRunnerControllerTargetTest {
         every { PrimaryDisplayManager.getCaptureSize() } returns null
         assertNull(invoke("snapshotControllerTarget", payload()))
         val failure = invoke("prepare", lib, payload())!!
-        assertEquals("主屏采集未启动", field(failure, "reason"))
+        assertEquals(RunOutcome.PREPARE_FAILED, field(failure, "outcome"))
+        assertEquals(PrepareFailureCode.CAPTURE_NOT_STARTED, field(failure, "reason"))
         verify(exactly = 0) { lib.MaaAndroidNativeControllerCreate(any()) }
     }
 
