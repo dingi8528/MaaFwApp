@@ -7,6 +7,8 @@ import com.aliothmoon.maafw.util.ScreenSize
 
 /** Read the primary display when Start is pressed; the home resolution controls also allow portrait. */
 class ForegroundDisplayPrecheck(private val currentSize: () -> Pair<Int, Int>?) : RunPrecheck {
+    override val id: String = "foreground-display"
+
     override suspend fun evaluate(ctx: RunContext): Verdict {
         if (ctx.runMode != RunMode.FOREGROUND) return Verdict.Pass
         val size = runCatching(currentSize).getOrNull()
