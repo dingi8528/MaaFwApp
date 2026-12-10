@@ -7,7 +7,10 @@
 #include <android/native_window_jni.h>
 #include <media/NdkImage.h>
 #include <media/NdkImageReader.h>
+#include <atomic>
+#include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <mutex>
 
 struct NativeCapturer {
@@ -25,6 +28,38 @@ static std::mutex g_captureLifecycleMutex;
 // Covers acquire -> processing/preview handoff -> local AImage_delete, not reader deletion.
 static std::mutex g_captureCallbackMutex;
 static uintptr_t g_nextCaptureGeneration = 0;
+
+// 顺序同 kReleaseStageNames
+enum ReleaseStage : int {
+    RELEASE_IDLE = 0,
+    RELEASE_WAIT_CALLBACK,
+    RELEASE_DETACH_LISTENER,
+    RELEASE_DRAIN_PREVIEW,
+    RELEASE_DELETE_READER,
+    RELEASE_BLANK_PREVIEW,
+    RELEASE_FRAME_BUFFERS,
+};
+
+static constexpr const char *kReleaseStageNames[] = {
+        "idle", "wait_callback", "detach_listener", "drain_preview", "delete_reader", "blank_preview",
+        "frame_buffers",
+};
+
+static std::atomic<int> g_release_stage{RELEASE_IDLE};
+static std::atomic<int64_t> g_release_stage_since_ms{0};
+
+// 一帧预览正常几毫秒画完；等不到多半卡在 swap 上，再等下去会拖到 app 侧判卡重启
+static constexpr int kPreviewDrainTimeoutMs = 500;
+
+static int64_t NowMs() {
+    using namespace std::chrono;
+    return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+}
+
+static void EnterReleaseStage(ReleaseStage stage) {
+    g_release_stage_since_ms.store(NowMs(), std::memory_order_relaxed);
+    g_release_stage.store(stage, std::memory_order_release);
+}
 
 static void onImageAvailable(void *context, AImageReader *reader) {
     std::lock_guard<std::mutex> callbackLock(g_captureCallbackMutex);
@@ -58,6 +93,7 @@ static void onImageAvailable(void *context, AImageReader *reader) {
 // g_captureLifecycleMutex must be held. Never hold the callback mutex across reader deletion:
 // AImageReader_delete may join the NDK callback looper, whose queued callbacks need that mutex.
 static void ReleaseNativeCapturerLocked() {
+    EnterReleaseStage(RELEASE_WAIT_CALLBACK);
     NativeCapturer *retiring;
     {
         std::lock_guard<std::mutex> callbackLock(g_captureCallbackMutex);
@@ -67,19 +103,30 @@ static void ReleaseNativeCapturerLocked() {
         g_capturer = nullptr;
     }
     if (retiring && retiring->reader) {
+        EnterReleaseStage(RELEASE_DETACH_LISTENER);
         AImageReader_setImageListener(retiring->reader, nullptr);
     }
 
-    // A preview may have already popped an image out of the queue. Wait for that image too,
-    // otherwise its later AImage_delete dereferences a closed parent reader (Android 10 abort).
-    DrainPreviewQueue();
+    // Android 10 requires the preview to return even the image already popped by the renderer.
+    EnterReleaseStage(RELEASE_DRAIN_PREVIEW);
+    const bool previewIdle = DrainPreviewQueue(kPreviewDrainTimeoutMs);
     if (retiring) {
-        if (retiring->reader) AImageReader_delete(retiring->reader);
+        if (retiring->reader && previewIdle) {
+            EnterReleaseStage(RELEASE_DELETE_READER);
+            AImageReader_delete(retiring->reader);
+        } else if (retiring->reader) {
+            // A renderer stuck in swap can still return its image. Keep the reader alive to avoid UAF.
+            LOGE("ReleaseNativeCapturer: preview still rendering after %dms, leaking the reader",
+                 kPreviewDrainTimeoutMs);
+        }
         delete retiring;
-        LOGI("NativeCapturer released after callbacks and preview images drained");
+        LOGI("NativeCapturer released");
     }
+    EnterReleaseStage(RELEASE_BLANK_PREVIEW);
     BlankPreview(GetFrameCount());
+    EnterReleaseStage(RELEASE_FRAME_BUFFERS);
     ReleaseFrameBuffers();
+    EnterReleaseStage(RELEASE_IDLE);
 }
 
 jobject SetupNativeCapturer(JNIEnv *env, int width, int height) {
@@ -132,4 +179,22 @@ jobject SetupNativeCapturer(JNIEnv *env, int width, int height) {
 void ReleaseNativeCapturer() {
     std::lock_guard<std::mutex> lifecycleLock(g_captureLifecycleMutex);
     ReleaseNativeCapturerLocked();
+}
+
+std::string DescribeReleaseStage() {
+    const int stage = g_release_stage.load(std::memory_order_acquire);
+    // InitFrameBuffers 也会单独调 ReleaseFrameBuffers，不经收尾阶段
+    const std::string buffers = DescribeFrameBufferRelease();
+    if (stage == RELEASE_IDLE) {
+        return buffers.empty() ? std::string() : "frame_buffers " + buffers;
+    }
+    char buf[96];
+    snprintf(buf, sizeof(buf), "%s for %lldms", kReleaseStageNames[stage],
+             static_cast<long long>(NowMs() - g_release_stage_since_ms.load(std::memory_order_relaxed)));
+    std::string out(buf);
+    if (!buffers.empty()) {
+        out += " ";
+        out += buffers;
+    }
+    return out;
 }

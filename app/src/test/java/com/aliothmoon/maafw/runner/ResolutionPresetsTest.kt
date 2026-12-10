@@ -1,5 +1,6 @@
 package com.aliothmoon.maafw.runner
 
+import com.aliothmoon.maafw.BuildConfig
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -13,20 +14,22 @@ class ResolutionPresetsTest {
         )
     }
 
-    /** 没配 profile 时 BuildConfig 给空数组，列表就是内置两档，第一项是默认 */
     @Test
-    fun `未配置时用内置预设`() {
-        assertEquals(ResolutionPresets.builtIn, ResolutionPresets.available)
-        assertEquals(ResolutionPresets.builtIn.first(), ResolutionPresets.default)
+    fun `配方配置覆盖内置预设，第一项是默认`() {
+        val expected = ResolutionPresets.parse(BuildConfig.MAFW_RESOLUTION_PRESETS.toList())
+            .ifEmpty { ResolutionPresets.builtIn }
+        assertEquals(expected, ResolutionPresets.available)
+        assertEquals(expected.first(), ResolutionPresets.default)
     }
 
     @Test
     fun `按 id 取预设，找不到或为空落到默认档`() {
-        assertEquals(ResolutionPresets.builtIn[1], ResolutionPresets.resolve("1920x1080@280"))
+        ResolutionPresets.available.forEach { preset ->
+            assertEquals(preset, ResolutionPresets.resolve(preset.id))
+        }
         assertEquals(ResolutionPresets.default, ResolutionPresets.resolve(""))
         assertEquals(ResolutionPresets.default, ResolutionPresets.resolve(null))
-        // 同尺寸换了 dpi 就是另一档：profile 改了 dpi，旧选择回到默认
-        assertEquals(ResolutionPresets.default, ResolutionPresets.resolve("1920x1080@320"))
+        assertEquals(ResolutionPresets.default, ResolutionPresets.resolve("unknown-preset"))
     }
 
     @Test

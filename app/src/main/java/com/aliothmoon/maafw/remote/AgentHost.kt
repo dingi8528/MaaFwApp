@@ -31,6 +31,9 @@ interface AgentSession : AutoCloseable {
 
     /** 把按窗口攒着、还没交出去的输出立刻交出去 */
     fun flushOutput() {}
+
+    /** 已观测到 `!isAlive()` 时，等退出监听线程抽完管道并发完 `onExit`，再调 [close] 才不会截断现场 */
+    fun awaitExitReport() {}
 }
 
 /**
@@ -57,5 +60,5 @@ class AgentLaunchException(message: String, cause: Throwable? = null) : Exceptio
 /** 显式关闭 agent 支持；生产路径不用，留给不带运行时的构建与测试 */
 object NoAgentHost : AgentHost {
     override fun launch(request: AgentLaunchRequest): Nothing =
-        throw AgentLaunchException("本包未带 agent 运行时，无法拉起 ${request.agent.childExec}")
+        throw AgentLaunchException("no agent runtime bundled, cannot launch ${request.agent.childExec}")
 }
