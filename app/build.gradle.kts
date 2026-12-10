@@ -91,6 +91,7 @@ dependencies {
     implementation(libs.timber)
     implementation(libs.reorderable)
     implementation(libs.kotlinx.serialization.json)
+    implementation("com.google.zxing:core:3.5.3")
 
     implementation(libs.markwon.core)
     implementation(libs.markwon.ext.tables)

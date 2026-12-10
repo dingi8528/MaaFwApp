@@ -336,17 +336,18 @@ private fun InputFields(
             } else {
                 field.patternMessage ?: stringResource(R.string.option_input_invalid)
             }
+            val setInput: (String) -> Unit = { candidate ->
+                text = candidate
+                if (validateInputCandidate(field.pipelineType, field.verify, candidate)) {
+                    val values = option.inputs.associate {
+                        it.name to (if (it.name == field.name) candidate else it.value)
+                    }
+                    onSetOption(option.name, OptionValue.Inputs(values))
+                }
+            }
             OutlinedTextField(
                 value = text,
-                onValueChange = { candidate ->
-                    text = candidate
-                    if (validateInputCandidate(field.pipelineType, field.verify, candidate)) {
-                        val values = option.inputs.associate {
-                            it.name to (if (it.name == field.name) candidate else it.value)
-                        }
-                        onSetOption(option.name, OptionValue.Inputs(values))
-                    }
-                },
+                onValueChange = setInput,
                 label = { Text(field.label) },
                 // 同 ScheduleEditScreen：既无错误也无描述时必须传 null，
                 // 否则空槽照样占一行高，一列输入框之间会撑出空带
@@ -358,6 +359,9 @@ private fun InputFields(
                 keyboardOptions = KeyboardOptions(keyboardType = field.keyboardType()),
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (field.name == "chaldea_import_source") {
+                BattlePlanImportButton(enabled = !locked, onImported = setInput)
+            }
         }
     }
 }
