@@ -143,21 +143,21 @@ internal class BattlePlanImport(private val context: Context) {
                 steps.add(when (type) {
                     "skill" -> {
                         val skill = action.slot("skill")
-                        if (slot == null) context.getString(R.string.battle_plan_master_skill, skill ?: "？")
-                        else context.getString(R.string.battle_plan_skill, slot, skill ?: "？")
+                        if (slot == null) context.getString(R.string.battle_plan_master_skill, skill ?: "?")
+                        else context.getString(R.string.battle_plan_skill, slot, skill ?: "?")
                     }
                     "attack" -> {
                         val cards = (action["attacks"] as? JsonArray).orEmpty().take(3).map { card ->
                             val item = card as? JsonObject
                             val cardSlot = item?.slot("svt")
                             if ((item?.get("isTD") as? JsonPrimitive)?.booleanOrNull == true) {
-                                context.getString(R.string.battle_plan_np, cardSlot ?: "？")
+                                context.getString(R.string.battle_plan_np, cardSlot ?: "?")
                             } else context.getString(R.string.battle_plan_normal_card)
                         }
                         cards.takeIf { it.isNotEmpty() }?.joinToString(" → ")
                             ?: context.getString(R.string.battle_plan_auto_cards)
                     }
-                    "retire" -> context.getString(R.string.battle_plan_retire, slot ?: "？")
+                    "retire" -> context.getString(R.string.battle_plan_retire, slot ?: "?")
                     else -> context.getString(R.string.battle_plan_other_action)
                 })
             }
