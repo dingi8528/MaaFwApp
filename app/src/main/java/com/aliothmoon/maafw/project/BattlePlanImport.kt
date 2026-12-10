@@ -7,6 +7,11 @@ import android.net.Uri
 import com.aliothmoon.maafw.R
 import com.aliothmoon.maafw.constant.AppFiles
 import com.aliothmoon.maafw.constant.AppPaths
+import com.aliothmoon.maafw.i18n.UiText
+import com.aliothmoon.maafw.i18n.uiTextFormatted
+import com.aliothmoon.maafw.i18n.uiTextFromProject
+import com.aliothmoon.maafw.i18n.uiTextJoin
+import com.aliothmoon.maafw.i18n.uiTextOf
 import com.aliothmoon.maafw.util.displayName
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
@@ -55,7 +60,7 @@ internal class BattlePlanImport(private val context: Context) {
         val data = parsePlan(json)
         val team = data["team"] as? JsonObject
         val title = team?.text("name")?.trim()?.takeIf { it.isNotEmpty() }
-            ?: name.substringBeforeLast('.').trim().ifEmpty { context.getString(R.string.battle_plan_untitled) }
+            ?: name.substringBeforeLast('.').trim().takeIf { it.isNotEmpty() }
         val names = loadServantNames()
         val members = listOf("onFieldSvts", "backupSvts").flatMap { key ->
             val slots = (team?.get(key) as? JsonArray).orEmpty()
@@ -63,18 +68,18 @@ internal class BattlePlanImport(private val context: Context) {
                 val member = slots.getOrNull(index) as? JsonObject
                 val id = member?.text("svtId")
                 val label = when {
-                    id == null && member?.text("supportType") != "friend" -> "—"
-                    id == null -> context.getString(R.string.battle_plan_any_support)
-                    else -> names[id] ?: context.getString(R.string.battle_plan_servant_id, id)
+                    id == null && member?.text("supportType") != "friend" -> uiTextFormatted("—")
+                    id == null -> uiTextOf(R.string.battle_plan_any_support)
+                    else -> names[id]?.let(::uiTextFromProject) ?: uiTextOf(R.string.battle_plan_servant_id, id)
                 }
                 val support = member?.text("supportType")
                 if (support in setOf("friend", "npc", "fixed") && id != null) {
-                    context.getString(R.string.battle_plan_support, label)
+                    uiTextOf(R.string.battle_plan_support, label)
                 } else label
             }
         }
         val (turnCount, turns) = summarizeTurns((data["actions"] as? JsonArray).orEmpty())
-        Plan(title.take(120), members, turnCount, turns, json)
+        Plan(title?.take(120), members, turnCount, turns, json)
     }
 
     suspend fun save(plan: Plan): String = withContext(Dispatchers.IO) {
@@ -85,7 +90,7 @@ internal class BattlePlanImport(private val context: Context) {
         if (!folder.isDirectory && !folder.mkdirs() && !folder.isDirectory) {
             throw IOException("Cannot create the battle plan directory")
         }
-        val base = plan.title.take(36).map { if (it.isLetterOrDigit() || it == '-') it else '_' }
+        val base = plan.title.orEmpty().take(36).map { if (it.isLetterOrDigit() || it == '-') it else '_' }
             .joinToString("").trim('_').ifEmpty { "MaaFGO" }
         val fileName = "${base}_${sha256(plan.bytes).copyOf(12).hex()}.json"
         val target = File(folder, fileName).toPath()
@@ -121,15 +126,15 @@ internal class BattlePlanImport(private val context: Context) {
         }
     }
 
-    private fun summarizeTurns(actions: List<kotlinx.serialization.json.JsonElement>): Pair<Int, List<String>> {
-        val turns = mutableListOf<String>()
-        val steps = mutableListOf<String>()
+    private fun summarizeTurns(actions: List<kotlinx.serialization.json.JsonElement>): Pair<Int, List<UiText>> {
+        val turns = mutableListOf<UiText>()
+        val steps = mutableListOf<UiText>()
         var turnCount = 0
         var stepCount = 0
         fun finishTurn() {
             if (turnCount < MAX_PREVIEW_TURNS) {
-                val summary = steps.joinToString(" · ")
-                turns.add(if (stepCount > steps.size) "$summary …" else summary)
+                val summary = uiTextJoin(*steps.toTypedArray(), separator = " · ")
+                turns.add(if (stepCount > steps.size) uiTextJoin(summary, uiTextFormatted("…"), separator = " ") else summary)
             }
             turnCount++
             steps.clear()
@@ -143,22 +148,22 @@ internal class BattlePlanImport(private val context: Context) {
                 steps.add(when (type) {
                     "skill" -> {
                         val skill = action.slot("skill")
-                        if (slot == null) context.getString(R.string.battle_plan_master_skill, skill ?: "?")
-                        else context.getString(R.string.battle_plan_skill, slot, skill ?: "?")
+                        if (slot == null) uiTextOf(R.string.battle_plan_master_skill, skill ?: "?")
+                        else uiTextOf(R.string.battle_plan_skill, slot, skill ?: "?")
                     }
                     "attack" -> {
                         val cards = (action["attacks"] as? JsonArray).orEmpty().take(3).map { card ->
                             val item = card as? JsonObject
                             val cardSlot = item?.slot("svt")
                             if ((item?.get("isTD") as? JsonPrimitive)?.booleanOrNull == true) {
-                                context.getString(R.string.battle_plan_np, cardSlot ?: "?")
-                            } else context.getString(R.string.battle_plan_normal_card)
+                                uiTextOf(R.string.battle_plan_np, cardSlot ?: "?")
+                            } else uiTextOf(R.string.battle_plan_normal_card)
                         }
-                        cards.takeIf { it.isNotEmpty() }?.joinToString(" → ")
-                            ?: context.getString(R.string.battle_plan_auto_cards)
+                        if (cards.isEmpty()) uiTextOf(R.string.battle_plan_auto_cards)
+                        else uiTextJoin(*cards.toTypedArray(), separator = " → ")
                     }
-                    "retire" -> context.getString(R.string.battle_plan_retire, slot ?: "?")
-                    else -> context.getString(R.string.battle_plan_other_action)
+                    "retire" -> uiTextOf(R.string.battle_plan_retire, slot ?: "?")
+                    else -> uiTextOf(R.string.battle_plan_other_action)
                 })
             }
             stepCount++
@@ -169,10 +174,10 @@ internal class BattlePlanImport(private val context: Context) {
     }
 
     internal class Plan(
-        val title: String,
-        val members: List<String>,
+        val title: String?,
+        val members: List<UiText>,
         val turnCount: Int,
-        val turns: List<String>,
+        val turns: List<UiText>,
         val bytes: ByteArray,
     )
 
