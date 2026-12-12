@@ -19,6 +19,27 @@ class ForegroundDisplayPrecheckTest {
         runConfigurationId = RunConfigurationId("c1"), tasks = emptyList(),
     )
 
+    @Test
+    fun `ordinary mode rejects force close before requesting projection`() = runTest {
+        fun tasks(vararg entries: String) = RunContext(
+            RunTrigger.Overlay, RunMode.FOREGROUND,
+            plan.copy(
+                tasks = entries.map { RuntimeTask(it, it, emptyList()) },
+                foregroundPackages = setOf("game"),
+            ),
+            journal = DiscardingRunJournal,
+        )
+        assertEquals(Verdict.Pass, OrdinaryTaskPrecheck.evaluate(tasks("登录")))
+        val blocked = OrdinaryTaskPrecheck.evaluate(tasks("登录", "关闭游戏")) as Verdict.Block
+        assertTrue(blocked.reason.isResource(R.string.ordinary_close_unsupported))
+    }
+
+    @Test
+    fun `ordinary mode refuses a plan with no supported package`() = runTest {
+        val blocked = OrdinaryTaskPrecheck.evaluate(context()) as Verdict.Block
+        assertTrue(blocked.reason.isResource(R.string.ordinary_packages_missing))
+    }
+
     private fun context(mode: RunMode = RunMode.FOREGROUND) =
         RunContext(RunTrigger.Overlay, mode, plan, journal = DiscardingRunJournal)
 
@@ -27,6 +48,15 @@ class ForegroundDisplayPrecheckTest {
         assertTrue(ScreenSize.isAspect16x9(1080, 1920))
         val block = ForegroundDisplayPrecheck { 1080 to 1920 }.evaluate(context()) as Verdict.Block
         assertTrue(block.reason.isResource(R.string.runner_foreground_landscape_required))
+    }
+
+    @Test
+    fun `ordinary foreground requests landscape without prompting to change resolution`() = runTest {
+        val precheck = ForegroundDisplayPrecheck(ordinaryForeground = { true }) { null }
+        val block = precheck.evaluate(context()) as Verdict.Block
+        assertTrue(block.reason.isResource(R.string.ordinary_landscape_required))
+        val cropped = ForegroundDisplayPrecheck(ordinaryForeground = { true }) { 1920 to 1080 }
+        assertEquals(Verdict.Pass, cropped.evaluate(context()))
     }
 
     @Test

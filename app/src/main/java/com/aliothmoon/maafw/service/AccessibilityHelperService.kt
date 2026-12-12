@@ -2,11 +2,13 @@ package com.aliothmoon.maafw.service
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import com.aliothmoon.maafw.BuildConfig
+import com.aliothmoon.maafw.capture.OrdinaryCapture
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,7 +17,7 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 
 /**
- * 两件事：
+ * - 普通前台模式通过 OrdinaryInput 投递手势、返回键和文本
  * - 前台模式下同时按音量 ± 唤起控制面板。前台模式把屏幕让给了目标应用，没有这条快捷键
  *   就只剩悬浮球一条路，而悬浮球会挡住画面
  * - InputText 里按键打不出来的文本经 [AccessibilityTextWriter] 写进输入框
@@ -115,11 +117,23 @@ class AccessibilityHelperService : AccessibilityService() {
         return true
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
+    private fun disconnect() {
+        // 回调都在主线程。旧实例销毁或同一实例重复通知时，不影响后来绑定的服务。
+        if (instance !== this) return
         instance = null
         _isConnected.value = false
+        OrdinaryCapture.accessibilityDisconnected()
         Timber.d("Accessibility service disconnected")
+    }
+
+    override fun onUnbind(intent: Intent): Boolean {
+        disconnect()
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        disconnect()
+        super.onDestroy()
     }
 
     companion object {

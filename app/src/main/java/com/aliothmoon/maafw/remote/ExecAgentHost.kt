@@ -30,6 +30,8 @@ class ExecAgentHost(
     private val onExit: (AgentExit) -> Unit = {},
     /** 现场文件的落点；日志目录到 `setup` 才知道，所以现取 */
     private val crashDir: () -> File? = { null },
+    /** 普通应用不能访问 /data/local/tmp，也不能 exec 私有目录中的解释器。 */
+    private val privateRuntime: File? = null,
 ) : AgentHost {
 
     override fun launch(request: AgentLaunchRequest): AgentSession {
@@ -45,12 +47,17 @@ class ExecAgentHost(
             )
 
         val bundleDir = when (entry.location) {
-            AgentRuntimeLocation.BUNDLE -> AgentInstaller(request.apkPath).ensureInstalled().absolutePath
+            AgentRuntimeLocation.BUNDLE -> {
+                val installer = privateRuntime?.let { AgentInstaller(request.apkPath, runtimeDir = it) }
+                    ?: AgentInstaller(request.apkPath)
+                installer.ensureInstalled().absolutePath
+            }
             AgentRuntimeLocation.NATIVE_LIBS -> null
         }
         val root = bundleDir ?: request.nativeLibraryDir
         val executable = File(root, entry.executable)
-        if (!executable.canExecute()) {
+        val embeddedPython = privateRuntime != null && bundleDir != null && entry.executable == "bin/python3"
+        if (!embeddedPython && !executable.canExecute()) {
             throw AgentLaunchException("agent executable is not executable: ${executable.absolutePath}")
         }
 
@@ -64,6 +71,7 @@ class ExecAgentHost(
         val command = buildList {
             add(wrapper.absolutePath)
             add(android.os.Process.myPid().toString())
+            if (embeddedPython) add("--python")
             add(executable.absolutePath)
             entry.args.mapTo(this) {
                 it.resolveAgentPlaceholders(bundleDir, request.nativeLibraryDir)
@@ -81,6 +89,10 @@ class ExecAgentHost(
             builder.environment()[key] = value.resolveAgentPlaceholders(bundleDir, request.nativeLibraryDir)
         }
 
+        if (privateRuntime != null) {
+            builder.environment()["TMPDIR"] = privateRuntime.absolutePath
+            builder.environment()["HOME"] = privateRuntime.absolutePath
+        }
         Ln.i("ExecAgentHost: launching $command (cwd=${request.workingDir})")
         val process = runCatching { builder.start() }
             .getOrElse { throw AgentLaunchException("agent launch failed: ${it.message}", it) }

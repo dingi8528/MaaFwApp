@@ -41,7 +41,7 @@
 
     <!-- Runner toggle -->
     <string name="runner_start">Start tasks</string>
-    <string name="runner_foreground_blocked">Foreground mode is active; switch to background mode first</string>
+    <string name="runner_foreground_blocked">Tap Open control panel on the home screen, open the game, then tap Start tasks on the floating panel when the game is in landscape.</string>
     <string name="runner_foreground_landscape_required">Foreground mode needs a landscape 16:9 game screen. Adjust the resolution, open the game manually and wait for landscape, then start from the floating panel; or switch to background mode</string>
     <string name="runner_foreground_capture_changed">The screen size changed during the foreground run, so the task was stopped. Reopen the game in landscape 16:9, then start again from the floating panel</string>
     <string name="runner_foreground_schedule_blocked">Foreground mode does not auto-start scheduled runs; switch to background mode to run them automatically</string>
@@ -159,6 +159,13 @@
     <string name="settings_run_mode">Run mode</string>
     <string name="settings_run_mode_background">Background mode</string>
     <string name="settings_run_mode_foreground">Foreground mode</string>
+    <string name="dialog_use_ordinary_foreground">Use foreground</string>
+    <string name="foreground_privileged_switch">Use %1$s in foreground</string>
+    <string name="ordinary_foreground_hint">Standard foreground mode works without Shizuku. Under Permissions below, enable Accessibility service and Display over other apps. Return here after each step. Once both show Granted, tap Open control panel. Open the game in landscape, tap Start tasks on the floating panel and share the entire screen when prompted.</string>
+    <string name="ordinary_backend_hint">Standard foreground mode works without either service. This selection applies to background mode and optional privileged foreground control.</string>
+    <string name="ordinary_permissions_needed">Grant Accessibility and overlay permissions</string>
+    <string name="ordinary_landscape_required">Open the game in full screen in landscape, then tap Start tasks on the floating panel.</string>
+    <string name="background_shizuku_required">Background mode requires Shizuku. Make sure it is installed and running, then tap Request under Permissions below.</string>
     <string name="settings_resource">Server</string>
     <string name="settings_no_resources">The project provides no selectable servers</string>
     <string name="settings_controller">Controller</string>
@@ -257,7 +264,7 @@
     <string name="notification_run_stopping">Stopping</string>
 
     <!-- Foreground control layer -->
-    <string name="accessibility_service_description">Press volume up and down together to open the control panel in primary-display mode, and type text such as Chinese into the target app\'s input box when a task needs it. The input box is looked up only at that moment; screen content is never recorded or uploaded.</string>
+    <string name="accessibility_service_description">Foreground tasks can use Accessibility to check which app is active, tap, swipe, go back and enter text. Screen capture requires separate permission. Both volume keys can also open the control panel.</string>
     <string name="text_input_accessibility_unavailable">The text contains characters a keyboard can\'t type, such as Chinese, which need the accessibility service, but it is not enabled. Enable this app\'s accessibility service in the system accessibility settings and try again.</string>
     <string name="text_input_unsupported_display">Chinese text isn\'t supported below Android 11 yet. Run in foreground mode instead.</string>
     <string name="text_input_unsupported_display_background_only">Chinese text isn\'t supported below Android 11 yet.</string>
@@ -580,15 +587,15 @@
     <string name="home_service_connect">Reload service</string>
     <string name="home_service_disconnect">Close all services</string>
     <string name="dialog_shizuku_not_installed_title">Shizuku Not Installed</string>
-    <string name="dialog_shizuku_not_installed_message">This app depends on the Shizuku service. Shizuku was not detected on your device; please install it first.</string>
+    <string name="dialog_shizuku_not_installed_message">Background mode and “Use Shizuku in foreground” require Shizuku. Tap Install Shizuku, start its service and return here to grant access. Standard foreground mode works without it.</string>
     <string name="dialog_shizuku_install_confirm">Install Shizuku</string>
     <string name="dialog_shizuku_switch_to_root">Switch to Root</string>
-    <string name="dialog_shizuku_skip_check">Skip check (not recommended)</string>
+    <string name="dialog_shizuku_skip_check">Later</string>
     <string name="dialog_shizuku_not_running_title">Shizuku Not Running</string>
-    <string name="dialog_shizuku_not_running_message">Shizuku is installed but the service is not running. Please open Shizuku and start the service.</string>
+    <string name="dialog_shizuku_not_running_message">Background mode and “Use Shizuku in foreground” need the service running. Tap Open Shizuku, start the service and return here to grant access. Standard foreground mode works without it.</string>
     <string name="dialog_shizuku_open_app">Open Shizuku</string>
     <string name="dialog_shizuku_need_auth_title">Shizuku Not Authorized</string>
-    <string name="dialog_shizuku_need_auth_message">Shizuku is running but has not authorized this app yet. Please grant access. This prompt keeps showing until access is granted.</string>
+    <string name="dialog_shizuku_need_auth_message">Shizuku is running. For background mode or “Use Shizuku in foreground”, tap Request and allow access. Standard foreground mode needs no Shizuku permission.</string>
     <string name="common_later">Later</string>
 
     <!-- Run log -->
@@ -1092,7 +1099,7 @@
     <string name="search_keywords_backend">startup mode backend shizuku root privilege authorization</string>
     <string name="search_keywords_resolution">resolution size screen dpi</string>
     <string name="search_keywords_about">about version license repository contact</string>
-    <string name="search_keywords_run_mode">run mode foreground background virtual display</string>
+    <string name="search_keywords_run_mode">run mode foreground background virtual display accessibility screen capture Shizuku Root</string>
     <string name="search_keywords_overlay">overlay floating ball control accessibility</string>
     <string name="search_keywords_permissions">permission authorization overlay battery whitelist notification accessibility storage</string>
     <string name="search_keywords_screen_saver">screen saver blackout display off power saving</string>

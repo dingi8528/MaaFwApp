@@ -123,6 +123,7 @@ class RunLauncher(
     private val journal: RunJournal,
     /** 没跑起来与整轮失败的原因要写进 app.log；那份文件给人读，资源 id 得先渲染 */
     private val renderText: (UiText) -> String,
+    private val ordinaryPath: (() -> RunEnvironment?)? = null,
 ) {
 
     /** 只护投递这一段，不护整轮；运行中的第二次 Start 由 RunnerPort 拒 */
@@ -220,7 +221,13 @@ class RunLauncher(
             }
 
             val ctx = RunContext(trigger, runMode(), plan, acknowledged, signals, progress, journal)
-            runPrechecks(ctx)?.let { return it }
+            // 只选择一次。录屏确认框期间切换设置也不能让前台任务走到特权后端。
+            val ordinary = if (ctx.runMode == RunMode.FOREGROUND) ordinaryPath?.invoke() else null
+            if (ordinary != null && runnerPort.state.value.phase.isBusy && whenBusy != WhenBusy.Preempt) {
+                return RunLaunchResult.Blocked(uiTextOf(R.string.msg_launch_in_progress), BlockSource.Busy)
+            }
+            runPrechecks(ctx, ordinary?.prechecks ?: prechecks)?.let { return it }
+            val selectedHooks = ordinary?.hooks ?: hooks
 
             // 上一轮已落回 Idle、收尾还在关应用、断特权进程时就 engage，会被它的收尾掐掉。排在检查之后：
             // 进门时还在跑、检查期间才停下的也在这里接住。仍在跑的 Reject 不等，交给 RunnerPort 拒
@@ -230,7 +237,7 @@ class RunLauncher(
                 settling.get()?.join()
             }
 
-            engage(Anchor.BeforeDispatch, ctx, engaged, steps)?.let { halt ->
+            engage(Anchor.BeforeDispatch, ctx, engaged, steps, selectedHooks)?.let { halt ->
                 finalize(engaged, halt.cause)
                 return halt.toBlocked()
             }
@@ -244,7 +251,7 @@ class RunLauncher(
             }
             requestId?.let(::remember)
 
-            engage(Anchor.AfterAccepted, ctx, engaged, steps)?.let { halt ->
+            engage(Anchor.AfterAccepted, ctx, engaged, steps, selectedHooks)?.let { halt ->
                 finalize(engaged, halt.cause)
                 return halt.toBlocked()
             }
@@ -369,7 +376,7 @@ class RunLauncher(
      * 返回非 null 即整套没过。顺序敏感：短路在第一个非 Pass 上，
      * 后面的检查可能依赖前面的前提，收齐了一起报会问出无意义的问题
      */
-    private suspend fun runPrechecks(ctx: RunContext): RunLaunchResult? {
+    private suspend fun runPrechecks(ctx: RunContext, prechecks: List<RunPrecheck>): RunLaunchResult? {
         for (check in prechecks) {
             val source = BlockSource.Precheck(check.id)
             when (val verdict = check.evaluate(ctx)) {
@@ -404,6 +411,7 @@ class RunLauncher(
         ctx: RunContext,
         engaged: ArrayDeque<Release>,
         steps: RunStepSink?,
+        hooks: List<RunEnvHook>,
     ): Halt? {
         for (hook in hooks.asSequence().filter { it.anchor == anchor }.sortedBy { it.order }) {
             // Accepted 之后再拦会留下远端在跑、编排报 Blocked 的孤儿轮

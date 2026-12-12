@@ -68,6 +68,7 @@ data class SessionUiState(
     /** 节点出错时存现场图；默认开，对应 MaaGlobalOption_SaveOnError */
     val saveOnError: Boolean = true,
     val runMode: RunMode = RunMode.BACKGROUND,
+    val foregroundUsePrivilege: Boolean = false,
     val overlayControlMode: OverlayControlMode = OverlayControlMode.FLOAT_BALL,
     val screenSaverEnabled: Boolean = false,
     /** 全局的跑完关目标应用；与 ScheduleStrategy 上的同名选项并存，本项优先 */
@@ -88,6 +89,9 @@ data class SessionUiState(
     val privilegedService: PrivilegedServiceState = PrivilegedServiceState.Disconnected,
     val systemPermissions: SystemPermissionState = SystemPermissionState(),
 ) {
+    val ordinaryForeground: Boolean
+        get() = runMode == RunMode.FOREGROUND && !foregroundUsePrivilege
+
     val remoteAccessGranted: Boolean
         get() = remoteAccess.isGranted(remoteAccess.configuredBackend)
 
@@ -97,21 +101,24 @@ data class SessionUiState(
     /**
      * 首页那一行服务状态：连接态、项目加载、运行态三路归约成一句
      *
-     * 判定顺序即优先级，不可换：连不上特权进程时，项目加载与运行态的信息都没有意义
+     * 普通前台按系统权限、项目及任务状态显示，其余模式先检查特权进程。
      */
     val serviceStatus: ServiceStatus
         get() = when {
-            privilegedService == PrivilegedServiceState.Connecting ->
+            ordinaryForeground && !runner.phase.isBusy && (!systemPermissions.overlay || !systemPermissions.accessibility) ->
+                ServiceStatus(uiTextOf(R.string.ordinary_permissions_needed), StatusTone.Warning)
+
+            !ordinaryForeground && privilegedService == PrivilegedServiceState.Connecting ->
                 ServiceStatus(uiTextOf(R.string.home_status_connecting), StatusTone.Warning, busy = true)
 
             // 崩过一次和从没连过要分开报：前者用户得知道「刚才断了」，后者只是还没开始
-            privilegedService == PrivilegedServiceState.Died ->
+            !ordinaryForeground && privilegedService == PrivilegedServiceState.Died ->
                 ServiceStatus(uiTextOf(R.string.home_status_died), StatusTone.Error)
 
-            privilegedService == PrivilegedServiceState.Error ->
+            !ordinaryForeground && privilegedService == PrivilegedServiceState.Error ->
                 ServiceStatus(uiTextOf(R.string.home_status_error), StatusTone.Error)
 
-            privilegedService == PrivilegedServiceState.Disconnected ->
+            !ordinaryForeground && privilegedService == PrivilegedServiceState.Disconnected ->
                 ServiceStatus(uiTextOf(R.string.home_status_disconnected), StatusTone.Neutral)
 
             projectState is ProjectState.Loading ->
@@ -263,6 +270,10 @@ sealed interface SessionIntent {
     /** 主屏 / 后台虚拟屏；运行中不允许改，下一轮才生效 */
     data class SetRunMode(val mode: RunMode) : SessionIntent
 
+    data class SetForegroundUsePrivilege(val enabled: Boolean) : SessionIntent
+
+    data object UseOrdinaryForeground : SessionIntent
+
     data class SetOverlayControlMode(val mode: OverlayControlMode) : SessionIntent
 
     /** 仅后台模式：运行期是否自动盖屏保 */
@@ -379,7 +390,7 @@ sealed interface SessionIntent {
 
 /** 一次性 Effect，不进 UiState */
 sealed interface SessionEffect {
-    data class ShowMessage(val message: UiText) : SessionEffect
+    data class ShowMessage(val message: UiText, val surface: TaskSurface = TaskSurface.InApp) : SessionEffect
     data class ShowDiagnostics(val diagnostics: List<Diagnostic>) : SessionEffect
 
     /**

@@ -36,6 +36,12 @@ class FakeAppSettingsGateway : AppSettingsGateway {
         runMode.value = mode
     }
 
+    override val foregroundUsePrivilege = MutableStateFlow(false)
+
+    override suspend fun setForegroundUsePrivilege(enabled: Boolean) {
+        foregroundUsePrivilege.value = enabled
+    }
+
     override val overlayControlMode = MutableStateFlow(OverlayControlMode.FLOAT_BALL)
 
     override suspend fun setOverlayControlMode(mode: OverlayControlMode) {

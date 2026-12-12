@@ -37,6 +37,10 @@ data class AppSettings(
     @PrefKey(default = "BACKGROUND")
     val runMode: String = "BACKGROUND",
 
+    /** 与设备上的授权有关，不随配置导出。 */
+    @PrefKey(default = "false")
+    val foregroundUsePrivilege: String = "false",
+
     /** [com.aliothmoon.maafw.domain.OverlayControlMode] 的 name；仅前台模式生效 */
     @PrefKey(default = "FLOAT_BALL")
     val overlayControlMode: String = "FLOAT_BALL",

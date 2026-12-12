@@ -25,6 +25,8 @@ public class NativeBridgeLib {
     public static native String ping();
 
     public static native Surface setupNativeCapturer(int width, int height);
+    /** Mirror the whole primary display, exposing only its centered game viewport to Maa. */
+    public static native Surface setupCroppedCapturer(int width, int height, int gameWidth, int gameHeight);
 
     public static native void releaseNativeCapturer();
 

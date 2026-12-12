@@ -29,6 +29,7 @@ class AgentInstaller(
     /** 默认取本进程 uid；换后端即变，用它兜住属主不符的情况 */
     private val uid: Int = Process.myUid(),
     private val supportedAbis: List<String> = Build.SUPPORTED_ABIS.orEmpty().toList(),
+    private val runtimeDir: File = ShellDirs.AGENT_DIR,
 ) {
 
     /**
@@ -46,8 +47,8 @@ class AgentInstaller(
                 "agent runtime does not cover this device's ABI: archive has $abis, device supports $supportedAbis",
             )
 
-        val target = File(ShellDirs.AGENT_DIR, abi)
-        val marker = File(ShellDirs.AGENT_DIR, MARKER_NAME)
+        val target = File(runtimeDir, abi)
+        val marker = File(runtimeDir, MARKER_NAME)
         val stamp = "$fingerprint:$uid"
         if (target.isDirectory && marker.isFile && marker.readText().trim() == stamp) {
             return target
@@ -89,6 +90,7 @@ class AgentInstaller(
                     continue
                 }
                 val outFile = File(dest, name.removePrefix(prefix))
+                require(outFile.canonicalPath.startsWith(dest.canonicalPath + File.separator))
                 outFile.parentFile?.mkdirs()
                 outFile.outputStream().use { output -> zip.copyTo(output, buffer) }
                 // 逐个判哪些该可执行不如整棵树都给：漏标一个就要到 exec 那一刻才报错，

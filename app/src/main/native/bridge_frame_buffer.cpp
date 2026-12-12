@@ -292,7 +292,7 @@ std::string DescribeFrameBufferRelease() {
     return buf;
 }
 
-bool WriteHardwareBufferToFrame(AHardwareBuffer *buffer) {
+bool WriteHardwareBufferToFrame(AHardwareBuffer *buffer, int left, int top) {
     if (!buffer || !g_frame_buffers_initialized.load(std::memory_order_acquire)) {
         return false;
     }
@@ -312,7 +312,14 @@ bool WriteHardwareBufferToFrame(AHardwareBuffer *buffer) {
 
     AHardwareBuffer_Desc desc;
     AHardwareBuffer_describe(buffer, &desc);
-    ProcessFrameDataV2(static_cast<uint8_t *>(srcAddr), target->bgr_data, target->width,
+    if (desc.width < static_cast<uint32_t>(target->width + left) ||
+        desc.height < static_cast<uint32_t>(target->height + top) || desc.stride < desc.width) {
+        AHardwareBuffer_unlock(buffer, nullptr);
+        MarkBufferFree(target);
+        return false;
+    }
+    const size_t offset = (static_cast<size_t>(top) * desc.stride + left) * 4;
+    ProcessFrameDataV2(static_cast<uint8_t *>(srcAddr) + offset, target->bgr_data, target->width,
                        target->height, static_cast<int>(desc.stride) * 4);
     AHardwareBuffer_unlock(buffer, nullptr);
 

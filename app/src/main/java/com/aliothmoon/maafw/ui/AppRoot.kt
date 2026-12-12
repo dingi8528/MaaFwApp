@@ -103,6 +103,7 @@ import com.aliothmoon.maafw.i18n.resolve
 import com.aliothmoon.maafw.overlay.OverlayController
 import com.aliothmoon.maafw.overlay.screensaver.ScreenSaverOverlayManager
 import com.aliothmoon.maafw.overlay.screensaver.ScreenSaverView
+import com.aliothmoon.maafw.BuildConfig
 import com.aliothmoon.maafw.privileged.ShizukuInstallHelper
 import com.aliothmoon.maafw.MaaDispatchers
 import com.aliothmoon.maafw.privileged.SystemPermission
@@ -360,8 +361,12 @@ fun AppRoot(
                     is SessionEffect.ShowRunLog -> if (effect.surface == TaskSurface.InApp) runLogRequest++
 
                     // 拉起外部 Activity 要 Context，只能落在 Route 层
-                    SessionEffect.InstallShizuku -> ShizukuInstallHelper.installShizuku(context)
-                    SessionEffect.OpenShizuku -> ShizukuInstallHelper.openShizuku(context)
+                    SessionEffect.InstallShizuku -> if (!ShizukuInstallHelper.installShizuku(context)) {
+                        Toast.makeText(context, R.string.shizuku_install_failed, Toast.LENGTH_LONG).show()
+                    }
+                    SessionEffect.OpenShizuku -> if (!ShizukuInstallHelper.openShizuku(context)) {
+                        Toast.makeText(context, R.string.shizuku_open_failed, Toast.LENGTH_LONG).show()
+                    }
 
 
                     // 控制层挂在 WindowManager 上、跨 Activity 存活，由 Application 级单例持有
@@ -440,6 +445,9 @@ fun AppRoot(
             onDismiss = { viewModel.onIntent(SessionIntent.SkipShizukuCheck) },
             onSwitchToRoot = { settingsViewModel.onIntent(SettingsIntent.SetBackend(RemoteBackend.ROOT)) },
             isRequesting = state.remoteAccessGranting,
+            onUseOrdinaryForeground = if (BuildConfig.MAFW_FOREGROUND_ALLOWED && !state.configurationLocked) {
+                { viewModel.onIntent(SessionIntent.UseOrdinaryForeground) }
+            } else null,
         )
 
         // 排在 Shizuku 引导之后才盖得住它：PI 没铺好之前，授不授权都无事可做

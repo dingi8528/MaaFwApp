@@ -26,6 +26,8 @@ import com.aliothmoon.maafw.privileged.FakePrivilegedServicePort
 import com.aliothmoon.maafw.privileged.PrivilegedServiceState
 import com.aliothmoon.maafw.privileged.ShizukuReadiness
 import com.aliothmoon.maafw.privileged.ShizukuReadinessStage
+import com.aliothmoon.maafw.privileged.SystemPermission
+import com.aliothmoon.maafw.privileged.SystemPermissionState
 import com.aliothmoon.maafw.privileged.RemoteAccessState
 import com.aliothmoon.maafw.domain.RemoteBackend
 import com.aliothmoon.maafw.settings.FakeAppSettingsGateway
@@ -787,6 +789,75 @@ class SessionViewModelTest {
     }
 
     @Test
+    fun `ordinary foreground bypasses Shizuku and opens the panel on a wide display`() = runTest(mainDispatcher) {
+        val permissions = FakePermissionGateway().apply {
+            readiness.value = ShizukuReadiness(ShizukuReadinessStage.NotInstalled)
+            systemPermissions.value = SystemPermissionState(overlay = true, accessibility = true)
+        }
+        val settings = FakeAppSettingsGateway().apply { foregroundUsePrivilege.value = true }
+        val (vm, _, _) = createVm(
+            permissions = permissions, settings = settings, displaySize = FakeDisplaySizeGateway(aspectSupported = false),
+        )
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.shizukuReadiness.needsGuidance)
+        val effects = mutableListOf<SessionEffect>()
+        backgroundScope.launch { vm.effects.collect { effects += it } }
+        vm.onIntent(SessionIntent.UseOrdinaryForeground)
+        advanceUntilIdle()
+        assertTrue(settings.ordinaryForeground)
+        assertFalse(vm.uiState.value.shizukuReadiness.needsGuidance)
+
+        vm.onIntent(SessionIntent.ShowOverlay)
+        advanceUntilIdle()
+        assertTrue(effects.any { it is SessionEffect.ShowOverlay })
+        assertEquals(0, permissions.bindCount)
+        assertEquals(0, permissions.requestCount)
+    }
+
+    @Test
+    fun `ordinary foreground sends missing permissions to system settings without shell grants`() = runTest(mainDispatcher) {
+        val permissions = FakePermissionGateway().apply { quickGrantResult = true }
+        val settings = FakeAppSettingsGateway().apply { runMode.value = RunMode.FOREGROUND }
+        val (vm, _, _) = createVm(settings = settings, permissions = permissions)
+        advanceUntilIdle()
+        val effects = mutableListOf<SessionEffect>()
+        backgroundScope.launch { vm.effects.collect { effects += it } }
+        vm.onIntent(SessionIntent.ShowOverlay)
+        advanceUntilIdle()
+        permissions.systemPermissions.value = SystemPermissionState(accessibility = true)
+        vm.onIntent(SessionIntent.ShowOverlay)
+        advanceUntilIdle()
+        assertEquals(
+            listOf(SystemPermission.Accessibility, SystemPermission.Overlay),
+            effects.filterIsInstance<SessionEffect.RequestSystemPermission>().map { it.permission },
+        )
+        assertTrue(effects.none { it is SessionEffect.ShowOverlay })
+        assertEquals(0, permissions.quickGrantCount)
+    }
+
+    @Test
+    fun `switching to background and starting after dismissal each show the missing Shizuku step`() = runTest(mainDispatcher) {
+        val permissions = FakePermissionGateway().apply {
+            readinessIgnoringSkip.value = ShizukuReadiness(ShizukuReadinessStage.NotInstalled)
+        }
+        val settings = FakeAppSettingsGateway().apply { runMode.value = RunMode.FOREGROUND }
+        val (vm, _, runner) = createVm(settings = settings, permissions = permissions)
+        advanceUntilIdle()
+        vm.onIntent(SessionIntent.SetRunMode(RunMode.BACKGROUND))
+        advanceUntilIdle()
+        assertEquals(ShizukuReadinessStage.NotInstalled, vm.uiState.value.shizukuReadiness.stage)
+        vm.onIntent(SessionIntent.SkipShizukuCheck)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.shizukuReadiness.needsGuidance)
+        permissions.readinessIgnoringSkip.value = ShizukuReadiness(ShizukuReadinessStage.NotRunning)
+        vm.onIntent(SessionIntent.Start())
+        advanceUntilIdle()
+        assertEquals(ShizukuReadinessStage.NotRunning, vm.uiState.value.shizukuReadiness.stage)
+        assertEquals(0, permissions.requestCount)
+        assertEquals(RunnerPhase.Idle, runner.state.value.phase)
+    }
+
+    @Test
     fun `overlay is blocked until the privileged service is connected`() = runTest(mainDispatcher) {
         val permissions = FakePermissionGateway()
         val (vm, _, _) = createVm(permissions = permissions)
@@ -899,6 +970,21 @@ class SessionViewModelTest {
             },
         )
         assertEquals(RunnerPhase.Idle, runner.state.value.phase)
+    }
+
+    @Test
+    fun `launch feedback stays on the overlay if no task is selected`() = runTest(mainDispatcher) {
+        val settings = FakeAppSettingsGateway().apply { runMode.value = RunMode.FOREGROUND }
+        val (vm, _, _) = createVm(settings = settings, store = readyStore(tasks = emptyList()))
+        advanceUntilIdle()
+        val effects = mutableListOf<SessionEffect>()
+        backgroundScope.launch { vm.effects.collect { effects += it } }
+        vm.onIntent(SessionIntent.Start(TaskSurface.Overlay))
+        advanceUntilIdle()
+        assertTrue(effects.any {
+            it is SessionEffect.ShowMessage && it.surface == TaskSurface.Overlay &&
+                it.message.isResource(R.string.msg_no_executable_tasks)
+        })
     }
 
     @Test

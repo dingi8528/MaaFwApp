@@ -1,5 +1,6 @@
 package com.aliothmoon.maafw.remote
 
+import com.aliothmoon.maafw.IMaaRunnerCallback
 import com.aliothmoon.maafw.constant.DisplayMode
 import com.aliothmoon.maafw.bridge.DriverClass
 import com.aliothmoon.maafw.maa.MaaAgentClientLibrary
@@ -211,6 +212,22 @@ class MaaRunnerControllerTargetTest {
         invoke("awaitPrimaryInputStopRequests")
         assertTrue((field(runner, "primaryCaptureFailure") as String).contains("1280×720 → 720×1280"))
         verify(exactly = 1) { lib.MaaTaskerPostStop(taskers.single()) }
+    }
+
+    @Test
+    fun `late task terminal events after stop cannot mark an interrupted task as successful or failed`() {
+        mockkObject(MaaFrameworkLoader)
+        every { MaaFrameworkLoader.library } returns lib
+        val callback = mockk<IMaaRunnerCallback>(relaxed = true)
+        runner.setCallback(callback)
+        setField(runner, "running", true)
+        val sink = field(runner, "eventSink") as MaaFrameworkLibrary.MaaEventCallback
+        sink(null, "Tasker.Task.Succeeded", "before", null)
+        assertTrue(runner.stop())
+        sink(null, "Tasker.Task.Succeeded", "late", null)
+        sink(null, "Tasker.Task.Failed", "late", null)
+        verify(exactly = 1) { callback.onEvent("Tasker.Task.Succeeded", "before") }
+        verify(exactly = 0) { callback.onEvent(any(), "late") }
     }
 
     @Test

@@ -1,0 +1,8 @@
+<resources>
+    <string name="ordinary_run_access_required">Foreground taps and swipes require accessibility. Enable this app in Accessibility settings, return to the game and start the task again.</string>
+    <string name="ordinary_run_projection_denied">The game screen is unavailable for recognition. Return to the game, restart the task and allow sharing the entire screen when prompted.</string>
+    <string name="ordinary_close_unsupported">Ordinary foreground cannot force the game to close. Uncheck “关闭游戏” in the task list and start again. To close automatically, switch to background mode and authorize Shizuku or Root.</string>
+    <string name="ordinary_packages_missing">The project has no game package names for login channels. Input is disabled to prevent tapping another app. Update MaaFGO and try again. If the problem persists, export the logs for support.</string>
+    <string name="shizuku_install_failed">Unable to open the installer. Install and start Shizuku manually, then return to Permissions on Home and request access.</string>
+    <string name="shizuku_open_failed">Unable to open Shizuku. Open it from your launcher, start the service, then return to Permissions on Home and request access.</string>
+</resources>

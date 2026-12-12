@@ -137,7 +137,7 @@ fun HomeScreen(
             }
             RunModeCard(state, onIntent)
             SettingSearchTarget(SettingAnchors.PERMISSIONS) { PermissionCard(state, onIntent) }
-            ServiceActionButtons(state, onIntent)
+            if (!state.ordinaryForeground) ServiceActionButtons(state, onIntent)
             ProjectDiagnosticsCard(state)
         }
     }
@@ -214,33 +214,30 @@ private fun PermissionCard(state: SessionUiState, onIntent: (SessionIntent) -> U
     val access = state.remoteAccess
     // 特权进程在线时这几项都能就地代授，按钮文案跟着换：点下去不跳系统页
     val requestText = stringResource(
-        if (state.privilegedServiceConnected) {
+        if (!state.ordinaryForeground && state.privilegedServiceConnected) {
             R.string.permission_quick_grant
         } else {
             R.string.permission_request
         },
     )
     MaaCard(title = stringResource(R.string.permission_section)) {
-        PermissionRow(
-            label = access.configuredBackend.display,
-            granted = state.remoteAccessGranted,
-            loading = state.remoteAccessGranting,
-            onRequest = { onIntent(SessionIntent.RequestRemoteAccess) },
-        )
+        if (state.ordinaryForeground) {
+            ForegroundPermissions(state, onIntent, requestText)
+        } else {
+            PermissionRow(
+                label = access.configuredBackend.display,
+                granted = state.remoteAccessGranted,
+                loading = state.remoteAccessGranting,
+                onRequest = { onIntent(SessionIntent.RequestRemoteAccess) },
+            )
+        }
 
         ExpandToggle(expanded = expanded, onToggle = { expanded = !expanded })
 
         AnimatedVisibility(visible = expanded) {
             // 行间不再另加间距：每行已经定高 32dp，再叠 8dp 会把五行拉得比卡片其余部分都松
             Column {
-                PermissionRow(
-                    label = stringResource(R.string.permission_overlay),
-                    granted = state.systemPermissions.overlay,
-                    requestText = requestText,
-                    onRequest = {
-                        onIntent(SessionIntent.RequestSystemPermission(SystemPermission.Overlay))
-                    },
-                )
+                if (!state.ordinaryForeground) ForegroundPermissions(state, onIntent, requestText)
                 PermissionRow(
                     label = stringResource(R.string.permission_storage),
                     granted = state.systemPermissions.storage,
@@ -261,14 +258,6 @@ private fun PermissionCard(state: SessionUiState, onIntent: (SessionIntent) -> U
                     },
                 )
                 PermissionRow(
-                    label = stringResource(R.string.permission_accessibility),
-                    granted = state.systemPermissions.accessibility,
-                    requestText = requestText,
-                    onRequest = {
-                        onIntent(SessionIntent.RequestSystemPermission(SystemPermission.Accessibility))
-                    },
-                )
-                PermissionRow(
                     label = stringResource(R.string.permission_notification),
                     granted = state.systemPermissions.notification,
                     requestText = requestText,
@@ -276,7 +265,7 @@ private fun PermissionCard(state: SessionUiState, onIntent: (SessionIntent) -> U
                         onIntent(SessionIntent.RequestSystemPermission(SystemPermission.Notification))
                     },
                 )
-                Text(
+                if (!state.ordinaryForeground) Text(
                     text = stringResource(R.string.permission_keepalive_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -285,6 +274,22 @@ private fun PermissionCard(state: SessionUiState, onIntent: (SessionIntent) -> U
             }
         }
     }
+}
+
+@Composable
+private fun ForegroundPermissions(state: SessionUiState, onIntent: (SessionIntent) -> Unit, requestText: String) {
+    PermissionRow(
+        label = stringResource(R.string.permission_accessibility),
+        granted = state.systemPermissions.accessibility,
+        requestText = requestText,
+        onRequest = { onIntent(SessionIntent.RequestSystemPermission(SystemPermission.Accessibility)) },
+    )
+    PermissionRow(
+        label = stringResource(R.string.permission_overlay),
+        granted = state.systemPermissions.overlay,
+        requestText = requestText,
+        onRequest = { onIntent(SessionIntent.RequestSystemPermission(SystemPermission.Overlay)) },
+    )
 }
 
 @Composable
@@ -485,7 +490,9 @@ private fun RunModeCard(state: SessionUiState, onIntent: (SessionIntent) -> Unit
     }
     // 这两张卡只有前台用得上；后台模式在自己建的虚拟屏上跑，主屏尺寸与控制层都不相干
     if (state.runMode == RunMode.FOREGROUND) {
-        SettingSearchTarget(SettingAnchors.FOREGROUND_RESOLUTION) { ForegroundResolutionCard(onIntent) }
+        if (!state.ordinaryForeground) {
+            SettingSearchTarget(SettingAnchors.FOREGROUND_RESOLUTION) { ForegroundResolutionCard(onIntent) }
+        }
         SettingSearchTarget(SettingAnchors.OVERLAY_MODE) { OverlayModeCard(state, onIntent) }
     }
 }
@@ -526,6 +533,32 @@ private fun RunModeSwitchCard(state: SessionUiState, onIntent: (SessionIntent) -
                     },
                 )
             }
+        }
+        if (state.runMode == RunMode.FOREGROUND) {
+            MaaLabeledControlRow(
+                label = stringResource(R.string.foreground_privileged_switch, state.remoteAccess.configuredBackend.display),
+                labelStyle = MaterialTheme.typography.bodyMedium,
+                trailing = {
+                    MaaSwitch(
+                        checked = state.foregroundUsePrivilege,
+                        enabled = !state.configurationLocked,
+                        onCheckedChange = { onIntent(SessionIntent.SetForegroundUsePrivilege(it)) },
+                    )
+                },
+            )
+            if (state.ordinaryForeground) {
+                Text(
+                    stringResource(R.string.ordinary_foreground_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else if (state.remoteAccess.configuredBackend == RemoteBackend.SHIZUKU && !state.remoteAccessGranted) {
+            Text(
+                stringResource(R.string.background_shizuku_required),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
         }
     }
 }
@@ -579,7 +612,6 @@ private fun OverlayModeCard(state: SessionUiState, onIntent: (SessionIntent) -> 
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        // 点了先过校验（后端 + 主屏比例），过了也只给一句「还没做好」
         MaaOutlinedButton(
             onClick = { onIntent(SessionIntent.ShowOverlay) },
             modifier = Modifier.fillMaxWidth(),

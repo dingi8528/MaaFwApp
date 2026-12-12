@@ -43,6 +43,7 @@ public final class DriverClass {
 
     public static boolean startApp(String packageName, int displayId, boolean forceStop) {
         if (!allowInput(displayId)) return false;
+        if (OrdinaryInput.isActive()) return OrdinaryInput.startApp(packageName);
         Ln.i(TAG + String.format(Locale.US, "%s %d %b", packageName, displayId, forceStop));
         logTargetAppInfo(packageName, displayId, forceStop);
         targetPackage = ActivityUtils.packageNameOf(packageName);
@@ -83,10 +84,15 @@ public final class DriverClass {
 
     public static boolean inputText(byte[] utf8, int displayId) {
         if (!allowInput(displayId)) return false;
+        if (OrdinaryInput.isActive()) return OrdinaryInput.text(new String(utf8, StandardCharsets.UTF_8));
         return TextInputDispatcher.input(new String(utf8, StandardCharsets.UTF_8), displayId, targetPackage);
     }
 
     public static boolean stopApp(String packageName, int displayId) {
+        if (OrdinaryInput.isActive()) {
+            Timber.w("普通前台模式无法强制关闭应用，请手动关闭游戏");
+            return false;
+        }
         Ln.i(TAG + String.format(Locale.US, ": stopApp %s displayId=%d", packageName, displayId));
         return ActivityUtils.forceStop(packageName, displayId);
     }
@@ -130,6 +136,7 @@ public final class DriverClass {
      */
     public static synchronized boolean touchDown(int x, int y, int contact, int displayId) {
         if (!allowInput(displayId)) return false;
+        if (OrdinaryInput.isActive()) return OrdinaryInput.down(x, y, contact);
         InputControlUtils.TouchResult result = InputControlUtils.down(x, y, contact, displayId);
         if (result == InputControlUtils.TouchResult.DELIVERED) {
             long key = contactKey(contact, displayId);
@@ -141,6 +148,7 @@ public final class DriverClass {
 
     public static synchronized boolean touchMove(int x, int y, int contact, int displayId) {
         if (!allowInput(displayId)) return false;
+        if (OrdinaryInput.isActive()) return OrdinaryInput.move(x, y, contact);
         moved.put(contactKey(contact, displayId), Boolean.TRUE);
         return InputControlUtils.move(x, y, contact, displayId);
     }
@@ -150,7 +158,13 @@ public final class DriverClass {
      *
      * 每次都记一行，用来实测按住时长、帧率与漏点的关系，参数定下来后再收
      */
-    public static synchronized boolean touchUp(int x, int y, int contact, int displayId) {
+    public static boolean touchUp(int x, int y, int contact, int displayId) {
+        // 无障碍结果回调在主线程。等待时不占用主线程取消输入也要拿的锁。
+        if (OrdinaryInput.isActive()) return allowInput(displayId) && OrdinaryInput.up(contact);
+        return privilegedTouchUp(x, y, contact, displayId);
+    }
+
+    private static synchronized boolean privilegedTouchUp(int x, int y, int contact, int displayId) {
         if (!allowInput(displayId)) return false;
         long key = contactKey(contact, displayId);
         Long down = downAt.get(key);
@@ -179,6 +193,7 @@ public final class DriverClass {
 
     public static synchronized boolean keyDown(int keyCode, int displayId) {
         if (!allowInput(displayId)) return false;
+        if (OrdinaryInput.isActive()) return OrdinaryInput.keyDown(keyCode);
         Ln.i(TAG + ": keyDown(keyCode=" + keyCode + ", displayId=" + displayId + ")");
         boolean result = InputControlUtils.keyDown(keyCode, displayId);
         if (result && displayId == PrimaryDisplayManager.DISPLAY_ID) primaryKeys.put(keyCode, Boolean.TRUE);
@@ -188,6 +203,7 @@ public final class DriverClass {
 
     public static synchronized boolean keyUp(int keyCode, int displayId) {
         if (!allowInput(displayId)) return false;
+        if (OrdinaryInput.isActive()) return OrdinaryInput.keyUp(keyCode);
         Ln.i(TAG + ": keyUp(keyCode=" + keyCode + ", displayId=" + displayId + ")");
         boolean result = InputControlUtils.keyUp(keyCode, displayId);
         if (result && displayId == PrimaryDisplayManager.DISPLAY_ID) primaryKeys.remove(keyCode);
@@ -196,6 +212,7 @@ public final class DriverClass {
     }
 
     private static synchronized boolean allowInput(int displayId) {
+        if (OrdinaryInput.isActive() && displayId != PrimaryDisplayManager.DISPLAY_ID) return false;
         if (PrimaryInputGuard.allowsInput(displayId)) return true;
         cancelPrimaryInput();
         return false;
@@ -211,6 +228,7 @@ public final class DriverClass {
 
     /** Cancel a DOWN without turning it into a click on the newly visible application. */
     public static synchronized void cancelPrimaryInput() {
+        OrdinaryInput.cancel();
         try {
             if (downAt.keySet().stream().anyMatch(DriverClass::isPrimaryContact)) {
                 InputControlUtils.cancelActiveGesture(PrimaryDisplayManager.DISPLAY_ID);

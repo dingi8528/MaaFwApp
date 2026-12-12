@@ -6,6 +6,7 @@ import android.os.IBinder
 import android.view.Display
 import android.view.Surface
 import com.aliothmoon.maafw.bridge.NativeBridgeLib
+import com.aliothmoon.maafw.capture.OrdinaryCapture
 import com.aliothmoon.maafw.constant.DefaultDisplayConfig.VD_NAME
 import com.aliothmoon.maafw.third.DisplayInfo
 import com.aliothmoon.maafw.third.Ln
@@ -61,6 +62,7 @@ object PrimaryDisplayManager {
     }
 
     fun start(): Int = synchronized(DisplayLifecycle.lock) {
+        if (OrdinaryCapture.isReady) return OrdinaryCapture.start()
         if (!setup.get()) {
             setup()
             setup.set(true)
@@ -73,6 +75,7 @@ object PrimaryDisplayManager {
     }
 
     fun stop(): Unit = synchronized(DisplayLifecycle.lock) {
+        if (OrdinaryCapture.isReady) return OrdinaryCapture.stop()
         if (!state.compareAndSet(STATE_CAPTURING, STATE_IDLE)) {
             return
         }
@@ -111,6 +114,7 @@ object PrimaryDisplayManager {
      * 所以主屏模式下由本对象供数，不接受 payload 里的值
      */
     fun getCaptureSize(): Pair<Int, Int>? {
+        if (OrdinaryCapture.isReady) return OrdinaryCapture.currentSize()
         if (state.get() != STATE_CAPTURING) return null
         val size = displayInfo.get()?.size() ?: return null
         return size.width() to size.height()

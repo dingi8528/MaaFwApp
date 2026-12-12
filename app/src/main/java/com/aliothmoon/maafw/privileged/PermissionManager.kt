@@ -8,6 +8,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.aliothmoon.maafw.constant.PrivilegedGrant
 import com.aliothmoon.maafw.service.AccessibilityHelperService
 import com.aliothmoon.maafw.domain.RemoteBackend
+import com.aliothmoon.maafw.domain.RunMode
 import com.aliothmoon.maafw.i18n.uiTextFromFramework
 import com.aliothmoon.maafw.settings.AppSettingsManager
 import kotlinx.coroutines.CoroutineScope
@@ -142,17 +143,21 @@ class PermissionManager(
                 refresh()
             }
         }
-        // 授权到手就把特权进程连上，用户不必再手动点一次
+        // 普通前台完全由应用自身控制；即使之前授过权，也不在此模式下连接或代授。
         scope.launch {
-            accessPort.state
-                .map { it.isGranted(it.configuredBackend) }
-                .distinctUntilChanged()
-                .filter { it }
-                .collect { servicePort.bind() }
+            combine(accessPort.state, appSettings.runMode, appSettings.foregroundUsePrivilege) { access, mode, privileged ->
+                (mode == RunMode.FOREGROUND && !privileged) to access.isGranted(access.configuredBackend)
+            }.distinctUntilChanged().collect { (ordinary, granted) ->
+                if (ordinary) {
+                    if (servicePort.serviceState.value != PrivilegedServiceState.Disconnected) servicePort.unbind()
+                } else if (granted) {
+                    servicePort.bind()
+                }
+            }
         }
         // 特权进程一上线就代授，省掉用户逐个点系统页
         scope.launch {
-            serviceConnected.filter { it }.collect {
+            serviceConnected.filter { it && !appSettings.ordinaryForeground }.collect {
                 grantViaPrivileged(PrivilegedGrant.ALL)
                 enableXiaomiAdbInputIfRoot()
             }

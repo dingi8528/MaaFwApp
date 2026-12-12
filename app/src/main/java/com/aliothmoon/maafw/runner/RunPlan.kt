@@ -21,6 +21,8 @@ data class RunPlan(
     val piEnv: Map<String, String> = emptyMap(),
     /** 勾着但这一轮跑不了、被跳过的任务，只进运行日志 */
     val skippedTasks: List<SkippedTask> = emptyList(),
+    /** Ordinary input must recognize an explicit game package even if login was not selected. */
+    val foregroundPackages: Set<String> = emptySet(),
 )
 
 data class SkippedTask(val label: String, val reason: UiText)

@@ -133,6 +133,9 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
     private val _runMode = MutableStateFlow(parseRunMode(defaults.runMode))
     override val runMode: StateFlow<RunMode> = _runMode.asStateFlow()
 
+    private val _foregroundUsePrivilege = MutableStateFlow(defaults.foregroundUsePrivilege.toBoolean())
+    override val foregroundUsePrivilege: StateFlow<Boolean> = _foregroundUsePrivilege.asStateFlow()
+
     private val _overlayControlMode = MutableStateFlow(parseOverlayMode(defaults.overlayControlMode))
     override val overlayControlMode: StateFlow<OverlayControlMode> = _overlayControlMode.asStateFlow()
 
@@ -225,6 +228,7 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
                 _shizukuLaunchPackage.value = s.shizukuLaunchPackage
                 _shizukuShortcutEnabled.value = s.shizukuShortcutEnabled.toBoolean()
                 _runMode.value = parseRunMode(s.runMode)
+                _foregroundUsePrivilege.value = s.foregroundUsePrivilege.toBoolean()
                 _overlayControlMode.value = parseOverlayMode(s.overlayControlMode)
                 _screenSaverEnabled.value = s.screenSaverEnabled.toBoolean()
                 _closeAppAfterTask.value = s.closeAppAfterTask.toBoolean()
@@ -274,6 +278,10 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
 
     override suspend fun setRunMode(mode: RunMode): Unit = with(AppSettingsSchema) {
         context.dataStore.edit { it[runMode] = mode.name }
+    }
+
+    override suspend fun setForegroundUsePrivilege(enabled: Boolean): Unit = with(AppSettingsSchema) {
+        context.dataStore.edit { it[foregroundUsePrivilege] = enabled.toString() }
     }
 
     override suspend fun setOverlayControlMode(mode: OverlayControlMode): Unit = with(AppSettingsSchema) {

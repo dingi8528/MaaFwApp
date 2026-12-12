@@ -512,6 +512,7 @@ private fun OtherSection(
         SettingSearchTarget(SettingAnchors.BACKEND) {
             MaaSettingRow(
                 title = stringResource(R.string.permission_backend),
+                description = if (state.ordinaryForeground) stringResource(R.string.ordinary_backend_hint) else null,
                 icon = MaaIcons.Privileged,
                 enabled = !locked,
                 footer = {
@@ -736,6 +737,7 @@ private fun searchEntries(state: SessionUiState): List<SettingSearchEntry> {
         state.controllerOptions,
         state.telemetryDeclared,
         state.runMode,
+        state.foregroundUsePrivilege,
         state.environment,
         pipSupported,
     ) {
@@ -746,6 +748,7 @@ private fun searchEntries(state: SessionUiState): List<SettingSearchEntry> {
                 SearchCondition.TELEMETRY_DECLARED -> state.telemetryDeclared
                 SearchCondition.BACKGROUND_MODE -> state.runMode == RunMode.BACKGROUND
                 SearchCondition.FOREGROUND_MODE -> state.runMode == RunMode.FOREGROUND
+                SearchCondition.PRIVILEGED_FOREGROUND -> state.runMode == RunMode.FOREGROUND && state.foregroundUsePrivilege
                 SearchCondition.FOREGROUND_ALLOWED -> BuildConfig.MAFW_FOREGROUND_ALLOWED
                 SearchCondition.CONTROLLER_CHOICE ->
                     (state.environment?.controllerCandidates?.size ?: 0) >= 2
