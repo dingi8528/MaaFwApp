@@ -1137,6 +1137,11 @@
     <string name="battle_plan_mixed">The image contains QR codes from multiple plans. Select an original image for one plan at a time.</string>
     <string name="battle_plan_version">This share image uses a newer QR format. Update MaaFGO or import the matching JSON.</string>
     <string name="battle_plan_size">The file exceeds the import limit of 16 MiB for images or 4 MiB for JSON. Split the plan in the editor and export again.</string>
+    <string name="battle_run_denied">MaaFGO cannot access “%1$s”. Import the original image or JSON again and apply it to the current task before starting.</string>
+    <string name="battle_run_missing">Plan “%1$s” was not found. Check the file name or import the original image or JSON again before starting.</string>
+    <string name="battle_run_read_failed">Could not read plan “%1$s”. Check that device storage is available and import the original image or JSON again before starting.</string>
+    <string name="battle_run_invalid">Plan “%1$s” contains damaged or invalid JSON. Export it again from the team and battle editor and import the new file before starting.</string>
+    <string name="battle_run_too_large">The compressed plans are too large to transfer. Run fewer tasks at a time. For a single plan, simplify it in the editor, export it and import it again.</string>
     <string name="battle_plan_image_size">The image is too large to scan. Select the original image exported by the editor or the matching JSON.</string>
     <string name="battle_plan_project_unavailable">Project resources are still loading, so the plan could not be saved. Wait for the home screen to finish loading and import again.</string>
     <string name="battle_plan_save_failed">The plan was read but could not be saved. Check the available space on your phone and try again.</string>

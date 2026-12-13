@@ -20,6 +20,7 @@ import com.aliothmoon.maafw.runner.AgentPayload
 import com.aliothmoon.maafw.runner.PrepareFailureCode
 import com.aliothmoon.maafw.runner.RunOutcome
 import com.aliothmoon.maafw.runner.RunPlanPayload
+import com.aliothmoon.maafw.runner.withBattlePlans
 import com.aliothmoon.maafw.runner.runPlanWireJson
 import com.aliothmoon.maafw.third.Ln
 import com.aliothmoon.maafw.util.ScreenSize
@@ -308,7 +309,7 @@ class MaaRunner(
                 }
                 notify { onTaskStarted(task.taskName, index, payload.tasks.size) }
 
-                val overrides = JsonArray(task.pipelineOverrides).toString()
+                val overrides = JsonArray(task.pipelineOverrides).withBattlePlans(payload.battlePlans).toString()
                 val currentTasker = synchronized(lifecycleLock) { tasker }
                 val taskId = lib.MaaTaskerPostTask(currentTasker, task.entry, overrides)
                 if (taskId == INVALID_ID) {

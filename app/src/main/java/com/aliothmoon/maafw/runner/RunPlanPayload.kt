@@ -36,6 +36,8 @@ data class RunPlanPayload(
     val piEnv: Map<String, String> = emptyMap(),
     val focusTap: Boolean = false,
     val battleTapDuration: BattleTapDuration = BattleTapDuration.DEFAULT,
+    /** 同一文件会被多个节点引用。跨进程只带一份，投递当前任务时再展开。 */
+    val battlePlans: Map<String, String> = emptyMap(),
 ) {
     val useFocusTap: Boolean get() = focusTap && displayMode == DisplayMode.BACKGROUND
 

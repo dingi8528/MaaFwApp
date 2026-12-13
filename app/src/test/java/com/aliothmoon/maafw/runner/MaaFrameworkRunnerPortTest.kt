@@ -31,6 +31,10 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,6 +44,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.Base64
+import java.util.zip.GZIPInputStream
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class MaaFrameworkRunnerPortTest {
@@ -149,6 +155,53 @@ class MaaFrameworkRunnerPortTest {
         assertEquals(RunnerCommandResult.Accepted, started.await())
         assertEquals(RunnerPhase.Stopping, runner.state.value.phase)
         assertEquals(2, service.stopRunCount)
+    }
+
+    @Test
+    fun `imported file crosses binder once and all nodes run without storage access`() = runTest(dispatcher) {
+        val service = FakePrivilegedService()
+        val (runner, _) = port(this, service)
+        val name = "未命名方案_c78a98e0a2473077c28f775a.json"
+        val raw = """{"team":{"name":"未命名方案","onFieldSvts":[{"svtId":100100}]},"actions":[],"future":42}"""
+        val file = File(temp.root, "pi/config/Battle/$name")
+        file.parentFile!!.mkdirs()
+        file.writeText(raw)
+        val patch = Json.parseToJsonElement(
+            """{"编队":{"attach":{"chaldea_import_source":"$name"}},"战斗":{"action":{"param":{
+               "custom_action_param":{"chaldea_import_source":"$name","description":"$name"}}}}}""",
+        ).jsonObject
+        val plan = twoTaskPlan().let { p -> p.copy(tasks = p.tasks.map { it.copy(pipelineOverrides = listOf(patch)) }) }
+        assertEquals(RunnerCommandResult.Accepted, runner.start(plan, "e1"))
+        val wire = service.lastRunPlanJson!!
+        assertEquals(1, "data=G".toRegex().findAll(wire).count())
+        val payload = runPlanWireJson.decodeFromString<RunPlanPayload>(wire)
+        assertTrue(file.delete()) // 特权进程此时已不能打开文件
+        for (task in payload.tasks) {
+            assertEquals(patch, task.pipelineOverrides.single())
+            val expanded = JsonArray(task.pipelineOverrides).withBattlePlans(payload.battlePlans) as JsonArray
+            val nodes = expanded.single().jsonObject
+            val attach = nodes.getValue("编队").jsonObject.getValue("attach").jsonObject
+            val param = nodes.getValue("战斗").jsonObject.getValue("action").jsonObject
+                .getValue("param").jsonObject.getValue("custom_action_param").jsonObject
+            assertEquals(name, param.getValue("description").jsonPrimitive.content)
+            val source = attach.getValue("chaldea_import_source").jsonPrimitive.content
+            assertEquals(source, param.getValue("chaldea_import_source").jsonPrimitive.content)
+            assertTrue(source.startsWith("data=G"))
+            val bytes = Base64.getUrlDecoder().decode(source.removePrefix("data=G"))
+            assertEquals(raw, GZIPInputStream(bytes.inputStream()).use { it.readBytes().decodeToString() })
+        }
+    }
+
+    @Test
+    fun `missing local file rejects launch before service start`() = runTest(dispatcher) {
+        val service = FakePrivilegedService()
+        val (runner, _) = port(this, service)
+        val patch = Json.parseToJsonElement("""{"attach":{"chaldea_import_source":"丢失.json"}}""").jsonObject
+        val plan = plan().copy(tasks = listOf(RuntimeTask("编队", "Start", listOf(patch))))
+        val result = runner.start(plan, "e1") as RunnerCommandResult.Rejected
+        assertTrue(result.reason.isResource(R.string.battle_run_missing))
+        assertEquals(null, service.lastRunPlanJson)
+        assertEquals(RunnerPhase.Idle, runner.state.value.phase)
     }
 
     @Test

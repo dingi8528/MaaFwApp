@@ -1123,6 +1123,11 @@
     <string name="battle_plan_mixed">图片中读到了多份方案的二维码。请每次只选择一张完整的一图流原图。</string>
     <string name="battle_plan_version">新版一图流的二维码格式当前无法读取。请更新 MaaFGO，或导入对应的 JSON 文件。</string>
     <string name="battle_plan_size">所选文件超过导入大小上限（一图流 16 MiB、JSON 4 MiB）。请在编辑器中拆分方案后重新导出。</string>
+    <string name="battle_run_denied">MaaFGO 无权读取方案「%1$s」，无法启动任务。请点「从图片或 JSON 导入」重新选择原文件，确认并应用到当前任务。</string>
+    <string name="battle_run_missing">找不到方案「%1$s」，无法启动任务。请核对方案文件名，或点「从图片或 JSON 导入」重新导入原文件。</string>
+    <string name="battle_run_read_failed">未能读完方案「%1$s」，无法启动任务。请确认手机存储可用，再点「从图片或 JSON 导入」重新导入。</string>
+    <string name="battle_run_invalid">方案「%1$s」的 JSON 损坏或格式不正确，无法启动任务。请从编队与战斗编辑器重新导出，再点「从图片或 JSON 导入」重新导入。</string>
+    <string name="battle_run_too_large">本轮方案压缩后仍超过传输上限，无法启动任务。请分批运行任务。若只使用一份方案，请在编队与战斗编辑器中精简方案，重新导出并导入。</string>
     <string name="battle_plan_image_size">图片尺寸超过导入上限，无法读取二维码。请选择编辑器导出的原图或对应的 JSON 文件。</string>
     <string name="battle_plan_project_unavailable">项目资源目录还未就绪，无法保存方案。请回到首页等待资源加载完成，再重新导入。</string>
     <string name="battle_plan_save_failed">已读取方案，但没能保存到手机。请检查剩余存储空间，然后重试。</string>

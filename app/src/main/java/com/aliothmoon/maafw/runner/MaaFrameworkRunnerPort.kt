@@ -23,6 +23,7 @@ import com.aliothmoon.maafw.privileged.message
 import com.aliothmoon.maafw.privileged.remoteAccessMessage
 import com.aliothmoon.maafw.privileged.remoteAccessMessageOrNull
 import com.aliothmoon.maafw.project.PiInstaller
+import com.aliothmoon.maafw.project.BattlePlanImportException
 import com.aliothmoon.maafw.remote.AgentRuntimeDescriptor
 import com.aliothmoon.maafw.remote.AgentRuntimeEntry
 import com.aliothmoon.maafw.MaaDispatchers
@@ -350,6 +351,8 @@ class MaaFrameworkRunnerPort(
             } catch (cancellation: CancellationException) {
                 failPreparation(uiTextOf(R.string.msg_fail_default), executionId)
                 throw cancellation
+            } catch (e: BattlePlanImportException) {
+                failPreparation(uiTextOf(e.messageId, *e.args), executionId)
             } catch (stuck: RemoteCallStuckException) {
                 Timber.e(stuck, "Privileged process stuck during start")
                 failPreparation(uiTextOf(R.string.msg_fail_privileged_stuck), executionId, error = stuck)
@@ -400,12 +403,14 @@ class MaaFrameworkRunnerPort(
      */
     private suspend fun launchOnService(plan: RunPlan, executionId: String): UiText? {
         val piRoot = installer.installedDir()
-        return servicePort.useService { service -> prepareAndStart(plan, piRoot, service, executionId) }
+        val battlePlans = collectBattlePlans(piRoot, plan.tasks)
+        return servicePort.useService { service -> prepareAndStart(plan, piRoot, battlePlans, service, executionId) }
     }
 
     private suspend fun prepareAndStart(
         plan: RunPlan,
         piRoot: File,
+        battlePlans: Map<String, String>,
         service: RemoteService,
         executionId: String,
     ): UiText? {
@@ -447,13 +452,8 @@ class MaaFrameworkRunnerPort(
         } else {
             DisplayResolution(0, 0)
         }
-        if (service.bounded("startVirtualDisplay", START_DISPLAY_TIMEOUT_MS) { it.startVirtualDisplay() } == DefaultDisplayConfig.DISPLAY_NONE) {
-            return if (mode == RunMode.FOREGROUND) uiTextOf(R.string.msg_reject_primary_capture) else uiTextOf(R.string.msg_reject_virtual_display)
-        }
-
-        bindRunnerCallback(service, ExecutionCallback(executionId, plan.taskLabelMap()))
-
         val payload = RunPlanPayload(
+            battlePlans = battlePlans,
             resourcePaths = plan.resourceBundlePaths().map { File(piRoot, it).absolutePath },
             screenWidth = width,
             screenHeight = height,
@@ -477,7 +477,15 @@ class MaaFrameworkRunnerPort(
                 mapOf(PiAgentEnv.USER_DATA_DIR_KEY to piRoot.absolutePath) + plan.piEnv
             },
         )
-        if (!service.startRun(runPlanWireJson.encodeToString(payload))) {
+        val wire = runPlanWireJson.encodeToString(payload)
+        if (battlePlans.isNotEmpty() && wire.length > MAX_BATTLE_RUN_CHARS) {
+            return uiTextOf(R.string.battle_run_too_large)
+        }
+        if (service.bounded("startVirtualDisplay", START_DISPLAY_TIMEOUT_MS) { it.startVirtualDisplay() } == DefaultDisplayConfig.DISPLAY_NONE) {
+            return if (mode == RunMode.FOREGROUND) uiTextOf(R.string.msg_reject_primary_capture) else uiTextOf(R.string.msg_reject_virtual_display)
+        }
+        bindRunnerCallback(service, ExecutionCallback(executionId, plan.taskLabelMap()))
+        if (!service.startRun(wire)) {
             return uiTextOf(R.string.msg_reject_service_rejected)
         }
         if (shouldRetryStop(executionId)) {

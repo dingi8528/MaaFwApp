@@ -50,7 +50,7 @@ internal class BattlePlanImport(private val context: Context) {
         val raw = context.contentResolver.openInputStream(uri)?.use {
             it.readLimited(if (selectedAsJson) MAX_BATTLE_PLAN_BYTES else MAX_IMAGE_BYTES)
         } ?: throw BattlePlanImportException(R.string.battle_plan_unreadable)
-        val jsonBomLength = if (raw.take(3) == UTF8_BOM) 3 else 0
+        val jsonBomLength = bomLength(raw)
         val json = if (selectedAsJson || looksLikeJson(raw, jsonBomLength)) {
             if (raw.size > MAX_BATTLE_PLAN_BYTES) throw BattlePlanImportException(R.string.battle_plan_size)
             if (jsonBomLength > 0) raw.copyOfRange(jsonBomLength, raw.size) else raw
@@ -187,6 +187,8 @@ internal class BattlePlanImport(private val context: Context) {
         private const val MAX_PIXEL_COUNT = 20_000_000
         private val UTF8_BOM = listOf(0xef.toByte(), 0xbb.toByte(), 0xbf.toByte())
 
+        internal fun bomLength(bytes: ByteArray): Int = if (bytes.take(3) == UTF8_BOM) 3 else 0
+
         private fun looksLikeJson(bytes: ByteArray, offset: Int): Boolean {
             for (index in offset until bytes.size) {
                 when (bytes[index].toInt().toChar()) {
@@ -224,7 +226,7 @@ internal class BattlePlanImport(private val context: Context) {
             return data
         }
 
-        private fun InputStream.readLimited(limit: Int): ByteArray {
+        internal fun InputStream.readLimited(limit: Int): ByteArray {
             val output = ByteArrayOutputStream()
             val buffer = ByteArray(8192)
             while (true) {
