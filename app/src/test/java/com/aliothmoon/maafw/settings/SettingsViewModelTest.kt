@@ -2,6 +2,7 @@ package com.aliothmoon.maafw.settings
 
 import com.aliothmoon.maafw.BuildConfig
 import com.aliothmoon.maafw.R
+import com.aliothmoon.maafw.domain.BattleTapDuration
 import com.aliothmoon.maafw.domain.ControllerDefinition
 import com.aliothmoon.maafw.domain.ProjectDefinition
 import com.aliothmoon.maafw.domain.ProjectMetadata
@@ -65,6 +66,22 @@ class SettingsViewModelTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `duration defaults safely and survives toggling focus tap`() = runTest {
+        val settings = FakeAppSettingsGateway()
+        val vm = viewModel(settings = settings)
+        assertEquals(BattleTapDuration.DEFAULT, BattleTapDuration.parse(AppSettings().battleTapDuration))
+        assertEquals(BattleTapDuration.DEFAULT, BattleTapDuration.parse("invalid"))
+        for (mode in BattleTapDuration.entries) {
+            assertEquals(mode, BattleTapDuration.parse(mode.name))
+            vm.onIntent(SettingsIntent.SetBattleTapDuration(mode))
+            vm.onIntent(SettingsIntent.SetFocusTap(true))
+            assertEquals(mode, vm.uiState.first { it.focusTap && it.battleTapDuration == mode }.battleTapDuration)
+            vm.onIntent(SettingsIntent.SetFocusTap(false))
+            assertEquals(mode, settings.battleTapDuration.value)
+        }
     }
 
     @Test

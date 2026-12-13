@@ -1,6 +1,7 @@
 package com.aliothmoon.maafw.settings
 
 import com.aliothmoon.maafw.R
+import com.aliothmoon.maafw.domain.BattleTapDuration
 import com.aliothmoon.maafw.domain.RemoteBackend
 import com.aliothmoon.maafw.i18n.UiText
 import com.aliothmoon.maafw.i18n.uiTextOf
@@ -24,6 +25,7 @@ data class SettingsUiState(
     val update: UpdatePanelState = UpdatePanelState(),
     val pipOnHome: Boolean = true,
     val focusTap: Boolean = false,
+    val battleTapDuration: BattleTapDuration = BattleTapDuration.DEFAULT,
     val runDurationLimitEnabled: Boolean = false,
     val runDurationLimitMinutes: Int = RunDurationLimit.DEFAULT_MINUTES,
     /** 页面缩放的存储值；[com.aliothmoon.maafw.theme.UiScale.AUTO] 为自动 */
@@ -103,6 +105,7 @@ sealed interface SettingsIntent {
     data class SetAutoDownloadUpdate(val enabled: Boolean) : SettingsIntent
     data class SetPipOnHome(val enabled: Boolean) : SettingsIntent
     data class SetFocusTap(val enabled: Boolean) : SettingsIntent
+    data class SetBattleTapDuration(val duration: BattleTapDuration) : SettingsIntent
     data class SetRunDurationLimitEnabled(val enabled: Boolean) : SettingsIntent
     data class SetRunDurationLimitMinutes(val minutes: Int) : SettingsIntent
     data class SetUiScale(val scale: Int) : SettingsIntent

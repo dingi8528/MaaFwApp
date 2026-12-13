@@ -128,6 +128,12 @@
     <string name="settings_section_other">Other</string>
     <string name="settings_focus_tap">Faster background taps</string>
     <string name="settings_focus_tap_desc">Shortens taps while the game has focus and holds longer when switching back. Only applies to background tasks. Turn off if taps are missed or cards are selected incorrectly.</string>
+    <string name="settings_battle_tap_duration">Battle tap duration</string>
+    <string name="settings_battle_tap_duration_desc">Only affects Attack, Command Cards and Noble Phantasms. Default holds for 500 ms, Frame rate for 200–500 ms and Fast for 100 ms.</string>
+    <string name="settings_battle_tap_focus_priority">Background tasks currently adjust tap duration based on focus. Turn off “Faster background taps” to use the selected duration.</string>
+    <string name="settings_battle_tap_default">Default</string>
+    <string name="settings_battle_tap_frame_rate">Frame rate</string>
+    <string name="settings_battle_tap_fast">Fast</string>
     <string name="settings_pip_on_home">Auto picture-in-picture while running</string>
     <string name="settings_pip_on_home_desc">While a background-mode task is running and you are on the Tasks page, pressing Home or swiping to the desktop shrinks the app into a picture-in-picture window showing the virtual display. The target app cannot be controlled inside the window</string>
     <string name="settings_theme">Theme</string>

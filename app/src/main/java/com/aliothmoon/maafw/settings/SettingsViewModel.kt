@@ -125,6 +125,8 @@ class SettingsViewModel(
         )
     }.combine(appSettings.focusTap) { base, enabled ->
         base.copy(focusTap = enabled)
+    }.combine(appSettings.battleTapDuration) { base, duration ->
+        base.copy(battleTapDuration = duration)
     }.combine(appSettings.uiScale) { base, uiScale ->
         base.copy(uiScale = uiScale)
     }.stateIn(
@@ -185,6 +187,10 @@ class SettingsViewModel(
 
             is SettingsIntent.SetFocusTap -> viewModelScope.launch {
                 appSettings.setFocusTap(intent.enabled)
+            }
+
+            is SettingsIntent.SetBattleTapDuration -> viewModelScope.launch {
+                appSettings.setBattleTapDuration(intent.duration)
             }
 
             is SettingsIntent.SetRunDurationLimitEnabled -> viewModelScope.launch {

@@ -1,5 +1,6 @@
 package com.aliothmoon.maafw.settings
 
+import com.aliothmoon.maafw.domain.BattleTapDuration
 import com.aliothmoon.maafw.domain.OverlayControlMode
 import com.aliothmoon.maafw.domain.RunMode
 import com.aliothmoon.maafw.runner.ResolutionPreset
@@ -90,6 +91,9 @@ interface AppSettingsGateway {
 
     val focusTap: StateFlow<Boolean>
     suspend fun setFocusTap(enabled: Boolean)
+
+    val battleTapDuration: StateFlow<BattleTapDuration>
+    suspend fun setBattleTapDuration(duration: BattleTapDuration)
 
     /** 只在更新源为 Mirror酱 时有意义；匿名检查不携带它，下载解析时带上 */
     val mirrorchyanCdk: StateFlow<String>

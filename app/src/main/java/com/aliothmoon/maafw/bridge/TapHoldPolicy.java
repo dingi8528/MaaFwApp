@@ -1,22 +1,27 @@
 package com.aliothmoon.maafw.bridge;
 
+import com.aliothmoon.maafw.domain.BattleTapDuration;
 import com.aliothmoon.maafw.remote.internal.ActivityUtils.TapFocus;
 
-/** 只补足按住时间的差额，保留低帧率三帧保护和已配置的长按。 */
+/** 只补足按住时间的差额，不缩短已经配置的长按。 */
 final class TapHoldPolicy {
 
     static final long FLOOR_MS = 200;
     static final long CAP_MS = 500;
     static final int FRAMES = 3;
-    // 仅开启加速时，Agent 对攻击、指令卡、宝具约定使用 contact 9。
+    // 由驱动定时的攻击、指令卡、宝具与 Agent 约定使用 contact 9。
     static final int BATTLE_CONTACT = 9;
 
-    static long minHoldMs(float fps, TapFocus focus, boolean battle) {
-        if (focus == TapFocus.UNKNOWN) return battle ? CAP_MS : minHoldMs(fps);
-        long floor = focus == TapFocus.GAME ? 100L : 275L;
-        return withFrameGuard(fps, floor);
+    static long minHoldMs(float fps, TapFocus focus, BattleTapDuration duration) {
+        if (focus != TapFocus.UNKNOWN) {
+            return withFrameGuard(fps, focus == TapFocus.GAME ? 100L : 275L);
+        }
+        return switch (duration) {
+            case DEFAULT -> CAP_MS;
+            case FRAME_RATE -> minHoldMs(fps);
+            case FAST -> 100L;
+        };
     }
-
 
     private TapHoldPolicy() {
     }

@@ -7,6 +7,7 @@ import com.aliothmoon.maafw.ITextInputSink
 import com.aliothmoon.maafw.RemoteService
 import com.aliothmoon.maafw.constant.AppPaths
 import com.aliothmoon.maafw.constant.DefaultDisplayConfig
+import com.aliothmoon.maafw.domain.BattleTapDuration
 import com.aliothmoon.maafw.domain.RunMode
 import com.aliothmoon.maafw.i18n.UiText
 import com.aliothmoon.maafw.i18n.uiTextFromFramework
@@ -69,6 +70,7 @@ class MaaFrameworkRunnerPort(
     /** 取值函数而不是实例：sink → RunJournal → FocusDispatcher → RunnerPort 成环，构造时解析会栈溢出 */
     private val textInputSink: () -> ITextInputSink,
     private val focusTap: () -> Boolean = { false },
+    private val battleTapDuration: () -> BattleTapDuration = { BattleTapDuration.DEFAULT },
 ) : RunnerPort {
 
     private val _state = MutableStateFlow(RunnerState())
@@ -457,6 +459,7 @@ class MaaFrameworkRunnerPort(
             screenHeight = height,
             displayMode = mode.displayMode,
             focusTap = mode == RunMode.BACKGROUND && focusTap(),
+            battleTapDuration = battleTapDuration(),
             tasks = plan.tasks.map {
                 RuntimeTaskPayload(
                     taskName = it.taskName,

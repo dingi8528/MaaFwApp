@@ -64,6 +64,7 @@ object SettingAnchors {
     const val BACKEND = "other.backend"
     const val RESOLUTION = "other.resolution"
     const val FOCUS_TAP = "other.focusTap"
+    const val BATTLE_TAP_DURATION = "other.battleTapDuration"
     const val PIP_ON_HOME = "other.pip"
     const val TELEMETRY = "other.telemetry"
     const val ABOUT = "about.project"
@@ -195,6 +196,7 @@ object SettingSearchIndex {
         entry(R.string.permission_backend, other, SettingAnchors.BACKEND, keywordsRes = R.string.search_keywords_backend),
         entry(R.string.settings_resolution, other, SettingAnchors.RESOLUTION, keywordsRes = R.string.search_keywords_resolution),
         entry(R.string.settings_focus_tap, other, SettingAnchors.FOCUS_TAP, R.string.settings_focus_tap_desc),
+        entry(R.string.settings_battle_tap_duration, other, SettingAnchors.BATTLE_TAP_DURATION, R.string.settings_battle_tap_duration_desc),
         entry(R.string.settings_pip_on_home, other, SettingAnchors.PIP_ON_HOME, R.string.settings_pip_on_home_desc, condition = SearchCondition.PIP_SUPPORTED),
         entry(R.string.settings_telemetry, other, SettingAnchors.TELEMETRY, R.string.settings_telemetry_desc, condition = SearchCondition.TELEMETRY_DECLARED),
         entry(R.string.settings_about, about, SettingAnchors.ABOUT, keywordsRes = R.string.search_keywords_about),

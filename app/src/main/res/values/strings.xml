@@ -122,6 +122,12 @@
     <string name="settings_section_other">其他设置</string>
     <string name="settings_focus_tap">后台点击加速</string>
     <string name="settings_focus_tap_desc">游戏保持焦点时缩短按压时间，切回游戏时延长按压。仅对后台任务生效。如出现漏点或选卡错误，请关闭后重试。</string>
+    <string name="settings_battle_tap_duration">战斗点击时长</string>
+    <string name="settings_battle_tap_duration_desc">仅影响攻击、指令卡和宝具。默认按住 500 毫秒，跟随帧率时按住 200～500 毫秒，快速按住 100 毫秒。</string>
+    <string name="settings_battle_tap_focus_priority">后台点击加速已开启，后台任务优先按焦点调整时长。关闭加速后恢复所选档位。</string>
+    <string name="settings_battle_tap_default">默认</string>
+    <string name="settings_battle_tap_frame_rate">跟随帧率</string>
+    <string name="settings_battle_tap_fast">快速</string>
     <string name="settings_pip_on_home">后台运行时自动画中画</string>
     <string name="settings_pip_on_home_desc">后台模式任务运行中，停在任务页时按 Home 或手势回桌面，自动缩为画中画小窗继续显示画面。小窗内无法操作目标应用</string>
     <string name="settings_theme">主题</string>

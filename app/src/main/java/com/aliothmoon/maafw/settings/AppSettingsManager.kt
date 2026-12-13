@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.aliothmoon.maafw.BuildConfig
 import com.aliothmoon.maafw.MaaDispatchers
+import com.aliothmoon.maafw.domain.BattleTapDuration
 import com.aliothmoon.maafw.domain.EventNotificationLevel
 import com.aliothmoon.maafw.domain.OverlayControlMode
 import com.aliothmoon.maafw.domain.RemoteBackend
@@ -101,6 +102,7 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
                     updateSource to AppSettings::updateSource,
                     pipOnHome to AppSettings::pipOnHome,
                     focusTap to AppSettings::focusTap,
+                    battleTapDuration to AppSettings::battleTapDuration,
                 )
             }
     }
@@ -213,6 +215,9 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
     private val _focusTap = MutableStateFlow(defaults.focusTap.toBoolean())
     override val focusTap: StateFlow<Boolean> = _focusTap.asStateFlow()
 
+    private val _battleTapDuration = MutableStateFlow(BattleTapDuration.parse(defaults.battleTapDuration))
+    override val battleTapDuration: StateFlow<BattleTapDuration> = _battleTapDuration.asStateFlow()
+
     private val _mirrorchyanCdk = MutableStateFlow(defaults.mirrorchyanCdk)
     override val mirrorchyanCdk: StateFlow<String> = _mirrorchyanCdk.asStateFlow()
 
@@ -253,6 +258,7 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
                 _updateSource.value = parseUpdateSource(s.updateSource)
                 _pipOnHome.value = s.pipOnHome.toBoolean()
                 _focusTap.value = s.focusTap.toBoolean()
+                _battleTapDuration.value = BattleTapDuration.parse(s.battleTapDuration)
                 _mirrorchyanCdk.value = s.mirrorchyanCdk
                 _scheduleAppBlacklist.value = parsePackageList(s.scheduleAppBlacklist)
                 // 必须是最后一行：置位即宣告上面全部就位
@@ -421,6 +427,10 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
 
     override suspend fun setFocusTap(enabled: Boolean): Unit = with(AppSettingsSchema) {
         context.dataStore.edit { it[focusTap] = enabled.toString() }
+    }
+
+    override suspend fun setBattleTapDuration(duration: BattleTapDuration): Unit = with(AppSettingsSchema) {
+        context.dataStore.edit { it[battleTapDuration] = duration.name }
     }
 
     override suspend fun setMirrorchyanCdk(cdk: String): Unit = with(AppSettingsSchema) {

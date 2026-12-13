@@ -1,6 +1,7 @@
 package com.aliothmoon.maafw.runner
 
 import com.aliothmoon.maafw.constant.DisplayMode
+import com.aliothmoon.maafw.domain.BattleTapDuration
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -34,7 +35,13 @@ data class RunPlanPayload(
      */
     val piEnv: Map<String, String> = emptyMap(),
     val focusTap: Boolean = false,
-)
+    val battleTapDuration: BattleTapDuration = BattleTapDuration.DEFAULT,
+) {
+    val useFocusTap: Boolean get() = focusTap && displayMode == DisplayMode.BACKGROUND
+
+    // 只有需要驱动决定时长时，才让 Agent 覆盖原先的 500 ms 节点。
+    val overrideBattleTaps: Boolean get() = useFocusTap || battleTapDuration != BattleTapDuration.DEFAULT
+}
 
 @Serializable
 data class AgentPayload(

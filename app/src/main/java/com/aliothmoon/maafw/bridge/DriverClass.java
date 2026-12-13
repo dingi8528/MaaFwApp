@@ -4,6 +4,7 @@ package com.aliothmoon.maafw.bridge;
 import android.content.pm.PackageInfo;
 import android.os.SystemClock;
 
+import com.aliothmoon.maafw.domain.BattleTapDuration;
 import com.aliothmoon.maafw.remote.internal.ActivityUtils;
 import com.aliothmoon.maafw.remote.internal.ActivityUtils.TapFocus;
 import com.aliothmoon.maafw.remote.internal.AppWatchdog;
@@ -33,19 +34,21 @@ public final class DriverClass {
     private static volatile String targetPackage;
 
     private static boolean focusTap;
+    private static BattleTapDuration battleTapDuration = BattleTapDuration.DEFAULT;
 
-    public static synchronized void setFocusTap(boolean enabled) {
+    public static synchronized void setTapPolicy(boolean enabled, BattleTapDuration duration) {
         focusTap = enabled;
+        battleTapDuration = duration;
     }
 
     private static final class Press {
         final long since = SystemClock.uptimeMillis();
         final TapFocus focus;
-        final boolean battle;
+        final BattleTapDuration duration;
 
-        Press(TapFocus focus, boolean battle) {
+        Press(TapFocus focus, BattleTapDuration duration) {
             this.focus = focus;
-            this.battle = battle;
+            this.duration = duration;
         }
     }
 
@@ -152,7 +155,12 @@ public final class DriverClass {
         InputControlUtils.TouchResult result = InputControlUtils.down(x, y, contact, displayId);
         if (result == InputControlUtils.TouchResult.DELIVERED) {
             long key = contactKey(contact, displayId);
-            downAt.put(key, new Press(focus, adaptive && contact == TapHoldPolicy.BATTLE_CONTACT));
+            // 焦点加速优先，焦点未知时这九个节点仍回退至 500 ms。普通点击保留帧率补时。
+            BattleTapDuration duration = BattleTapDuration.FRAME_RATE;
+            if (contact == TapHoldPolicy.BATTLE_CONTACT && (adaptive || battleTapDuration != BattleTapDuration.DEFAULT)) {
+                duration = adaptive ? BattleTapDuration.DEFAULT : battleTapDuration;
+            }
+            downAt.put(key, new Press(focus, duration));
             moved.remove(key);
         }
         return result != InputControlUtils.TouchResult.FAILED;
@@ -178,7 +186,7 @@ public final class DriverClass {
             long held = SystemClock.uptimeMillis() - down.since;
             float fps = GameFpsMonitor.currentFps();
             long minHold = swipe ? TapHoldPolicy.minHoldMs(fps)
-                    : TapHoldPolicy.minHoldMs(fps, down.focus, down.battle);
+                    : TapHoldPolicy.minHoldMs(fps, down.focus, down.duration);
             long pad = Math.max(0L, minHold - held);
             if (pad > 0) {
                 SystemClock.sleep(pad);

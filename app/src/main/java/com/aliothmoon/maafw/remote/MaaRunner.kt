@@ -5,6 +5,7 @@ import com.aliothmoon.maafw.bridge.NativeBridgeLib
 import com.aliothmoon.maafw.bridge.DriverClass
 import com.aliothmoon.maafw.constant.DefaultDisplayConfig
 import com.aliothmoon.maafw.constant.DisplayMode
+import com.aliothmoon.maafw.domain.BattleTapDuration
 import com.aliothmoon.maafw.maa.MaaAgentClientLibrary
 import com.aliothmoon.maafw.maa.MaaAgentClientLoader
 import com.aliothmoon.maafw.maa.MaaFrameworkLibrary
@@ -92,7 +93,7 @@ class MaaRunner(
      */
     private var agents: List<ActiveAgent> = emptyList()
     private var loadedAgents: List<AgentPayload> = emptyList()
-    private var loadedFocusTap = false
+    private var loadedBattleTapOverride = false
 
     /** app 侧经 binder 现读设置后设置；不设时框架核心默认 false，出错不存现场图 */
     @Volatile
@@ -284,7 +285,7 @@ class MaaRunner(
                 reason = PrepareFailureCode.FRAMEWORK_NOT_LOADED
                 return
             }
-            DriverClass.setFocusTap(payload.focusTap && payload.displayMode == DisplayMode.BACKGROUND)
+            DriverClass.setTapPolicy(payload.useFocusTap, payload.battleTapDuration)
             val prepared = prepare(lib, payload)
             if (prepared != null) {
                 if (isStopRequested()) {
@@ -353,7 +354,7 @@ class MaaRunner(
                 outcome = RunOutcome.FOREGROUND_CAPTURE_CHANGED
                 reason = it
             }
-            DriverClass.setFocusTap(false)
+            DriverClass.setTapPolicy(false, BattleTapDuration.DEFAULT)
             releasePrimaryInputGuard()
             synchronized(lifecycleLock) {
                 running = false
@@ -579,9 +580,9 @@ class MaaRunner(
         val agentLib = MaaAgentClientLoader.library
             ?: return agentLaunchFailed("libMaaAgentClient.so not loaded, cannot launch agents")
 
-        // Agent 进程会跨轮复用，开关变化时要同步更新其战斗按压策略。
-        val focusTap = payload.focusTap && payload.displayMode == DisplayMode.BACKGROUND
-        val reusable = loadedFocusTap == focusTap && loadedAgents == payload.agents &&
+        // Agent 只区分原始节点和交给驱动补时。切换补时档位不必重启进程。
+        val overrideBattleTaps = payload.overrideBattleTaps
+        val reusable = loadedBattleTapOverride == overrideBattleTaps && loadedAgents == payload.agents &&
             agents.size == payload.agents.size &&
             agents.all { it.session.isAlive() && agentLib.MaaAgentClientAlive(it.client).toInt() != 0 }
         if (reusable) {
@@ -616,7 +617,7 @@ class MaaRunner(
                         apkPath = payload.apkPath,
                         nativeLibraryDir = payload.nativeLibraryDir,
                         workingDir = workingDir,
-                        piEnv = payload.piEnv + ("PI_CLIENT_FOCUS_TAP" to if (focusTap) "1" else "0"),
+                        piEnv = payload.piEnv + ("PI_CLIENT_BATTLE_TAP" to if (overrideBattleTaps) "1" else "0"),
                     ),
                 )
             } catch (e: AgentLaunchException) {
@@ -653,7 +654,7 @@ class MaaRunner(
 
         agents = started
         loadedAgents = payload.agents
-        loadedFocusTap = focusTap
+        loadedBattleTapOverride = overrideBattleTaps
         return null
     }
 

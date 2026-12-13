@@ -1,5 +1,6 @@
 package com.aliothmoon.maafw.settings
 
+import com.aliothmoon.maafw.domain.BattleTapDuration
 import com.aliothmoon.maafw.domain.OverlayControlMode
 import com.aliothmoon.maafw.domain.RunMode
 import com.aliothmoon.maafw.domain.UnlockCredential
@@ -154,5 +155,11 @@ class FakeAppSettingsGateway : AppSettingsGateway {
 
     override suspend fun setFocusTap(enabled: Boolean) {
         focusTap.value = enabled
+    }
+
+    override val battleTapDuration = MutableStateFlow(BattleTapDuration.DEFAULT)
+
+    override suspend fun setBattleTapDuration(duration: BattleTapDuration) {
+        battleTapDuration.value = duration
     }
 }

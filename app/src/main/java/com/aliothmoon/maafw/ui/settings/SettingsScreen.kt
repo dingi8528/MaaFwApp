@@ -4,6 +4,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
+import com.aliothmoon.maafw.domain.BattleTapDuration
 import com.aliothmoon.maafw.domain.ProjectMetadata
 import com.aliothmoon.maafw.domain.RunMode
 import com.aliothmoon.maafw.settings.search.SearchCondition
@@ -533,6 +534,31 @@ private fun OtherSection(
                 enabled = !locked,
                 checked = settingsState.focusTap,
                 onCheckedChange = { onSettingsIntent(SettingsIntent.SetFocusTap(it)) },
+            )
+        }
+        SettingSearchTarget(SettingAnchors.BATTLE_TAP_DURATION) {
+            val description = stringResource(R.string.settings_battle_tap_duration_desc)
+            MaaSettingRow(
+                title = stringResource(R.string.settings_battle_tap_duration),
+                icon = MaaIcons.Timer,
+                description = if (settingsState.focusTap && state.runMode == RunMode.BACKGROUND) {
+                    description + "\n" + stringResource(R.string.settings_battle_tap_focus_priority)
+                } else {
+                    description
+                },
+                enabled = !locked,
+                footer = {
+                    MaaSingleChoiceFlow(
+                        options = listOf(
+                            BattleTapDuration.DEFAULT to stringResource(R.string.settings_battle_tap_default),
+                            BattleTapDuration.FRAME_RATE to stringResource(R.string.settings_battle_tap_frame_rate),
+                            BattleTapDuration.FAST to stringResource(R.string.settings_battle_tap_fast),
+                        ),
+                        selected = settingsState.battleTapDuration,
+                        enabled = !locked,
+                        onSelect = { onSettingsIntent(SettingsIntent.SetBattleTapDuration(it)) },
+                    )
+                },
             )
         }
         SettingSearchTarget(SettingAnchors.RESOLUTION) {

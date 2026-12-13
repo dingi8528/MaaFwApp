@@ -1,6 +1,7 @@
 package com.aliothmoon.maafw.bridge
 
 import android.os.SystemClock
+import com.aliothmoon.maafw.domain.BattleTapDuration
 import com.aliothmoon.maafw.remote.internal.ActivityUtils
 import com.aliothmoon.maafw.remote.internal.ActivityUtils.TapFocus
 import com.aliothmoon.maafw.remote.internal.GameFpsMonitor
@@ -32,18 +33,44 @@ class DriverTapHoldTest {
 
     @After
     fun tearDown() {
-        DriverClass.setFocusTap(false)
+        DriverClass.setTapPolicy(false, BattleTapDuration.DEFAULT)
         PrimaryInputGuard.clear()
         DriverClass.cancelPrimaryInput()
         unmockkAll()
     }
 
-    private fun tap(display: Int, fps: Float, held: Long) {
+    private fun tap(display: Int, fps: Float, held: Long, contact: Int = 0) {
         every { GameFpsMonitor.currentFps() } returns fps
         every { SystemClock.uptimeMillis() } returnsMany listOf(100L, 100L + held)
-        assertTrue(DriverClass.touchDown(100, 200, 0, display))
-        assertTrue(DriverClass.touchUp(100, 200, 0, display))
-        verify(exactly = 1) { InputControlUtils.up(100, 200, 0, display) }
+        assertTrue(DriverClass.touchDown(100, 200, contact, display))
+        assertTrue(DriverClass.touchUp(100, 200, contact, display))
+        verify(exactly = 1) { InputControlUtils.up(100, 200, contact, display) }
+    }
+
+    @Test
+    fun `fast battle taps are 100 ms on either display and leave ordinary taps alone`() {
+        DriverClass.setTapPolicy(false, BattleTapDuration.FAST)
+        tap(0, 10f, 50, TapHoldPolicy.BATTLE_CONTACT)
+        tap(7, 30f, 50, TapHoldPolicy.BATTLE_CONTACT)
+        tap(7, 30f, 50)
+        verify(exactly = 2) { SystemClock.sleep(50L) }
+        verify(exactly = 1) { SystemClock.sleep(150L) }
+    }
+
+    @Test
+    fun `frame rate mode compensates battle taps on both displays`() {
+        DriverClass.setTapPolicy(false, BattleTapDuration.FRAME_RATE)
+        tap(0, 10f, 50, TapHoldPolicy.BATTLE_CONTACT)
+        tap(7, 30f, 50, TapHoldPolicy.BATTLE_CONTACT)
+        verify(exactly = 1) { SystemClock.sleep(250L) }
+        verify(exactly = 1) { SystemClock.sleep(150L) }
+    }
+
+    @Test
+    fun `fast selection is preserved in foreground when background acceleration is enabled`() {
+        DriverClass.setTapPolicy(true, BattleTapDuration.FAST)
+        tap(0, 30f, 50, TapHoldPolicy.BATTLE_CONTACT)
+        verify(exactly = 1) { SystemClock.sleep(50L) }
     }
 
     @Test
@@ -52,7 +79,7 @@ class DriverTapHoldTest {
         every { ActivityUtils.tapFocus(7) } returnsMany listOf(TapFocus.OTHER_DISPLAY, TapFocus.GAME)
         every { GameFpsMonitor.currentFps() } returns 30f
         every { SystemClock.uptimeMillis() } returnsMany listOf(0L, 50L, 500L, 550L)
-        DriverClass.setFocusTap(true)
+        DriverClass.setTapPolicy(true, BattleTapDuration.FRAME_RATE)
         repeat(2) {
             assertTrue(DriverClass.touchDown(100, 200, 9, 7))
             assertTrue(DriverClass.touchUp(100, 200, 9, 7))
@@ -72,7 +99,7 @@ class DriverTapHoldTest {
     fun `unknown focus keeps 500 ms for battle and 200 ms for ordinary taps`() {
         mockkStatic(ActivityUtils::class)
         every { ActivityUtils.tapFocus(7) } returns TapFocus.UNKNOWN
-        DriverClass.setFocusTap(true)
+        DriverClass.setTapPolicy(true, BattleTapDuration.FAST)
         tap(7, 30f, 50)
         every { SystemClock.uptimeMillis() } returnsMany listOf(500L, 550L)
         assertTrue(DriverClass.touchDown(100, 200, 9, 7))
@@ -88,7 +115,7 @@ class DriverTapHoldTest {
         mockkStatic(ActivityUtils::class)
         every { ActivityUtils.tapFocus(7) } returns TapFocus.GAME
         every { InputControlUtils.move(any(), any(), any(), any()) } returns true
-        DriverClass.setFocusTap(true)
+        DriverClass.setTapPolicy(true, BattleTapDuration.FAST)
         tap(0, 30f, 50)
         tap(7, 30f, 1500)
         every { SystemClock.uptimeMillis() } returnsMany listOf(2000L, 2050L)

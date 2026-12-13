@@ -1,5 +1,6 @@
 package com.aliothmoon.maafw.runner
 
+import com.aliothmoon.maafw.domain.BattleTapDuration
 import com.aliothmoon.maafw.i18n.isResource
 import com.aliothmoon.maafw.domain.RemoteBackend
 import com.aliothmoon.maafw.privileged.RemoteAccessFailure
@@ -102,6 +103,7 @@ class MaaFrameworkRunnerPortTest {
         servicePort: FakePrivilegedServicePort = FakePrivilegedServicePort(service),
         saveOnError: () -> Boolean = { true },
         focusTap: () -> Boolean = { false },
+        battleTapDuration: () -> BattleTapDuration = { BattleTapDuration.DEFAULT },
         mode: RunMode = RunMode.BACKGROUND,
         resolutionPreset: () -> ResolutionPreset = { ResolutionPresets.builtIn.first() },
         debugMode: () -> Boolean = { false },
@@ -114,6 +116,7 @@ class MaaFrameworkRunnerPortTest {
             nativeLibraryDir = "/lib",
             runMode = { mode },
             focusTap = focusTap,
+            battleTapDuration = battleTapDuration,
             resolutionPreset = resolutionPreset,
             debugMode = debugMode,
             saveOnError = saveOnError,
@@ -146,6 +149,33 @@ class MaaFrameworkRunnerPortTest {
         assertEquals(RunnerCommandResult.Accepted, started.await())
         assertEquals(RunnerPhase.Stopping, runner.state.value.phase)
         assertEquals(2, service.stopRunCount)
+    }
+
+    @Test
+    fun `battle duration reaches the driver on a foreground plan`() = runTest(dispatcher) {
+        val service = FakePrivilegedService()
+        val (runner, _) = port(
+            this, service, focusTap = { true }, mode = RunMode.FOREGROUND,
+            battleTapDuration = { BattleTapDuration.FAST },
+        )
+        assertEquals(RunnerCommandResult.Accepted, runner.start(plan(), "e1"))
+        advanceUntilIdle()
+        val payload = runPlanWireJson.decodeFromString(RunPlanPayload.serializer(), service.lastRunPlanJson!!)
+        assertEquals(BattleTapDuration.FAST, payload.battleTapDuration)
+        assertFalse(payload.useFocusTap)
+        assertTrue(payload.overrideBattleTaps)
+    }
+
+    @Test
+    fun `default uses original pipeline unless focus acceleration takes priority`() {
+        val payload = RunPlanPayload(emptyList(), 1280, 720, tasks = emptyList())
+        assertFalse(payload.overrideBattleTaps)
+        assertTrue(payload.copy(battleTapDuration = BattleTapDuration.FRAME_RATE).overrideBattleTaps)
+        for (duration in BattleTapDuration.entries) {
+            val accelerated = payload.copy(focusTap = true, battleTapDuration = duration)
+            assertTrue(accelerated.useFocusTap)
+            assertTrue(accelerated.overrideBattleTaps)
+        }
     }
 
     @Test
