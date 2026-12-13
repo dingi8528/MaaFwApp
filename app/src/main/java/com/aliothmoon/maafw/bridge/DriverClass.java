@@ -5,6 +5,7 @@ import android.content.pm.PackageInfo;
 import android.os.SystemClock;
 
 import com.aliothmoon.maafw.remote.internal.ActivityUtils;
+import com.aliothmoon.maafw.remote.internal.ActivityUtils.TapFocus;
 import com.aliothmoon.maafw.remote.internal.AppWatchdog;
 import com.aliothmoon.maafw.remote.internal.GameFpsMonitor;
 import com.aliothmoon.maafw.remote.internal.PrimaryDisplayManager;
@@ -31,8 +32,24 @@ public final class DriverClass {
     /** 无障碍写文本前拿它校验焦点输入框属于谁，免得写进别的应用 */
     private static volatile String targetPackage;
 
-    /** 各 contact 按下的时刻（uptime ms），抬起时据此补足最短按住时长，见 {@link TapHoldPolicy} */
-    private static final ConcurrentHashMap<Long, Long> downAt = new ConcurrentHashMap<>();
+    private static boolean focusTap;
+
+    public static synchronized void setFocusTap(boolean enabled) {
+        focusTap = enabled;
+    }
+
+    private static final class Press {
+        final long since = SystemClock.uptimeMillis();
+        final TapFocus focus;
+        final boolean battle;
+
+        Press(TapFocus focus, boolean battle) {
+            this.focus = focus;
+            this.battle = battle;
+        }
+    }
+
+    private static final ConcurrentHashMap<Long, Press> downAt = new ConcurrentHashMap<>();
 
     /** 按下后动过的 contact：滑动本就按得久，日志里与点击分开看 */
     private static final ConcurrentHashMap<Long, Boolean> moved = new ConcurrentHashMap<>();
@@ -130,10 +147,12 @@ public final class DriverClass {
      */
     public static synchronized boolean touchDown(int x, int y, int contact, int displayId) {
         if (!allowInput(displayId)) return false;
+        boolean adaptive = focusTap && displayId > 0;
+        TapFocus focus = adaptive ? ActivityUtils.tapFocus(displayId) : TapFocus.UNKNOWN;
         InputControlUtils.TouchResult result = InputControlUtils.down(x, y, contact, displayId);
         if (result == InputControlUtils.TouchResult.DELIVERED) {
             long key = contactKey(contact, displayId);
-            downAt.put(key, SystemClock.uptimeMillis());
+            downAt.put(key, new Press(focus, adaptive && contact == TapHoldPolicy.BATTLE_CONTACT));
             moved.remove(key);
         }
         return result != InputControlUtils.TouchResult.FAILED;
@@ -146,26 +165,27 @@ public final class DriverClass {
     }
 
     /**
-     * 抬起前补足 200ms 基础按住时长；低帧率按三帧计算，目标最多 500ms，已有更长按压不缩短
+     * 点击按 DOWN 前的焦点补时，滑动沿用原策略，已有更长按压不缩短
      *
      * 每次都记一行，用来实测按住时长、帧率与漏点的关系，参数定下来后再收
      */
     public static synchronized boolean touchUp(int x, int y, int contact, int displayId) {
         if (!allowInput(displayId)) return false;
         long key = contactKey(contact, displayId);
-        Long down = downAt.get(key);
+        Press down = downAt.get(key);
         boolean swipe = moved.containsKey(key);
         if (down != null) {
-            long held = SystemClock.uptimeMillis() - down;
+            long held = SystemClock.uptimeMillis() - down.since;
             float fps = GameFpsMonitor.currentFps();
-            long minHold = TapHoldPolicy.minHoldMs(fps);
-            long pad = TapHoldPolicy.padMs(held, fps);
+            long minHold = swipe ? TapHoldPolicy.minHoldMs(fps)
+                    : TapHoldPolicy.minHoldMs(fps, down.focus, down.battle);
+            long pad = Math.max(0L, minHold - held);
             if (pad > 0) {
                 SystemClock.sleep(pad);
             }
             Ln.i(TAG + String.format(Locale.US,
-                    ": touchUp %s contact=%d at=(%d,%d) held=%dms fps=%.1f minHold=%dms pad=%dms display=%d",
-                    swipe ? "swipe" : "tap", contact, x, y, held, fps, minHold, pad, displayId));
+                    ": touchUp %s contact=%d at=(%d,%d) held=%dms fps=%.1f minHold=%dms pad=%dms display=%d focus=%s",
+                    swipe ? "swipe" : "tap", contact, x, y, held, fps, minHold, pad, displayId, down.focus));
         }
         // Rotation may also happen while the minimum tap hold is being padded.
         if (!allowInput(displayId)) return false;

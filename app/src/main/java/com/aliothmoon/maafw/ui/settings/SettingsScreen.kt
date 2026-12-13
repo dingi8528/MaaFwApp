@@ -525,6 +525,16 @@ private fun OtherSection(
                 },
             )
         }
+        SettingSearchTarget(SettingAnchors.FOCUS_TAP) {
+            MaaSettingSwitchRow(
+                title = stringResource(R.string.settings_focus_tap),
+                icon = MaaIcons.Timer,
+                description = stringResource(R.string.settings_focus_tap_desc),
+                enabled = !locked,
+                checked = settingsState.focusTap,
+                onCheckedChange = { onSettingsIntent(SettingsIntent.SetFocusTap(it)) },
+            )
+        }
         SettingSearchTarget(SettingAnchors.RESOLUTION) {
             MaaSettingRow(
                 title = stringResource(R.string.settings_resolution),

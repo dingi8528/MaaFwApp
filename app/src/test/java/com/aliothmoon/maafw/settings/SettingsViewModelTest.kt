@@ -68,6 +68,18 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `focus tap is opt in and can be disabled`() = runTest {
+        val settings = FakeAppSettingsGateway()
+        val vm = viewModel(settings = settings)
+        assertFalse(AppSettings().focusTap.toBoolean())
+        assertFalse(settings.focusTap.value)
+        vm.onIntent(SettingsIntent.SetFocusTap(true))
+        assertTrue(vm.uiState.first { it.focusTap }.focusTap)
+        vm.onIntent(SettingsIntent.SetFocusTap(false))
+        assertFalse(settings.focusTap.value)
+    }
+
+    @Test
     fun `manual check and download follow the selected mirror source`() = runTest {
         val resolvedUpdate = ResolvedUpdate(
             source = UpdateSource.MIRRORCHYAN,

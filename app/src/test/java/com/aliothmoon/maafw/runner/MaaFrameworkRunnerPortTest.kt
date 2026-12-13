@@ -101,6 +101,8 @@ class MaaFrameworkRunnerPortTest {
         service: FakePrivilegedService = FakePrivilegedService(),
         servicePort: FakePrivilegedServicePort = FakePrivilegedServicePort(service),
         saveOnError: () -> Boolean = { true },
+        focusTap: () -> Boolean = { false },
+        mode: RunMode = RunMode.BACKGROUND,
         resolutionPreset: () -> ResolutionPreset = { ResolutionPresets.builtIn.first() },
         debugMode: () -> Boolean = { false },
     ): Pair<MaaFrameworkRunnerPort, FakePrivilegedServicePort> {
@@ -110,7 +112,8 @@ class MaaFrameworkRunnerPortTest {
             installer = installer,
             apkPath = "/apk",
             nativeLibraryDir = "/lib",
-            runMode = { RunMode.BACKGROUND },
+            runMode = { mode },
+            focusTap = focusTap,
             resolutionPreset = resolutionPreset,
             debugMode = debugMode,
             saveOnError = saveOnError,
@@ -143,6 +146,24 @@ class MaaFrameworkRunnerPortTest {
         assertEquals(RunnerCommandResult.Accepted, started.await())
         assertEquals(RunnerPhase.Stopping, runner.state.value.phase)
         assertEquals(2, service.stopRunCount)
+    }
+
+    @Test
+    fun `background plan passes focus tap when enabled`() = runTest(dispatcher) {
+        val service = FakePrivilegedService()
+        val (runner, _) = port(this, service, focusTap = { true })
+        assertEquals(RunnerCommandResult.Accepted, runner.start(plan(), "e1"))
+        advanceUntilIdle()
+        assertTrue(runPlanWireJson.decodeFromString(RunPlanPayload.serializer(), service.lastRunPlanJson!!).focusTap)
+    }
+
+    @Test
+    fun `foreground plan never enables focus tap`() = runTest(dispatcher) {
+        val service = FakePrivilegedService()
+        val (runner, _) = port(this, service, focusTap = { true }, mode = RunMode.FOREGROUND)
+        assertEquals(RunnerCommandResult.Accepted, runner.start(plan(), "e1"))
+        advanceUntilIdle()
+        assertFalse(runPlanWireJson.decodeFromString(RunPlanPayload.serializer(), service.lastRunPlanJson!!).focusTap)
     }
 
     @Test

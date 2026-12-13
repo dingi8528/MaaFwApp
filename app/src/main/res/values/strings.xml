@@ -120,6 +120,8 @@
     <string name="settings_duration_limit_minutes">最长运行分钟数</string>
     <string name="settings_duration_limit_hint">范围 %1$d–%2$d 分钟；运行中改动下一轮生效</string>
     <string name="settings_section_other">其他设置</string>
+    <string name="settings_focus_tap">后台点击加速</string>
+    <string name="settings_focus_tap_desc">游戏保持焦点时缩短按压时间，切回游戏时延长按压。仅对后台任务生效。如出现漏点或选卡错误，请关闭后重试。</string>
     <string name="settings_pip_on_home">后台运行时自动画中画</string>
     <string name="settings_pip_on_home_desc">后台模式任务运行中，停在任务页时按 Home 或手势回桌面，自动缩为画中画小窗继续显示画面。小窗内无法操作目标应用</string>
     <string name="settings_theme">主题</string>

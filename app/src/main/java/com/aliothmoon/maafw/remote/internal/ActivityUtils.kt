@@ -498,6 +498,32 @@ object ActivityUtils {
         }.onFailure { Ln.w("activityTaskManager: reflection failed", it) }.getOrNull()
     }
 
+    enum class TapFocus { UNKNOWN, GAME, OTHER_DISPLAY }
+
+    // 只缓存反射入口。DOWN 本身可能切换焦点，不能用抬起时的任务或上一次结果。
+    private val focusedTaskMethod by lazy {
+        val name = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "getFocusedRootTaskInfo" else "getFocusedStackInfo"
+        runCatching { activityTaskManager?.javaClass?.getMethod(name) }
+            .onFailure { Ln.w("Tap focus unavailable: $name", it) }.getOrNull()
+    }
+
+    @JvmStatic
+    fun tapFocus(displayId: Int): TapFocus {
+        val target = AppWatchdog.targetPackage ?: return TapFocus.UNKNOWN
+        val method = focusedTaskMethod ?: return TapFocus.UNKNOWN
+        return runCatching {
+            val task = method.invoke(activityTaskManager) ?: return TapFocus.UNKNOWN
+            val id = task.javaClass.getField("displayId").getInt(task)
+            val top = task.javaClass.getField("topActivity").get(task) as? ComponentName
+            when {
+                id < 0 || top == null -> TapFocus.UNKNOWN
+                id != displayId -> TapFocus.OTHER_DISPLAY
+                top.packageName == target -> TapFocus.GAME
+                else -> TapFocus.UNKNOWN
+            }
+        }.getOrDefault(TapFocus.UNKNOWN)
+    }
+
     // API 31+: moveRootTaskToDisplay；API 29/30: moveStackToDisplay
     private val moveTaskToDisplayMethod by lazy {
         val atm = activityTaskManager ?: return@lazy null

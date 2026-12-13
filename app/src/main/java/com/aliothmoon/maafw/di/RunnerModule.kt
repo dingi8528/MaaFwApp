@@ -79,6 +79,7 @@ val runnerModule = module {
             runMode = get<AppSettingsManager>().runMode::value,
             resolutionPreset = get<AppSettingsManager>().resolutionPreset::value,
             debugMode = get<AppSettingsManager>().debugMode::value,
+            focusTap = get<AppSettingsManager>().focusTap::value,
             saveOnError = get<AppSettingsManager>().saveOnError::value,
             scope = get(named<AppCoroutineScope>()),
             servicePort = get(),

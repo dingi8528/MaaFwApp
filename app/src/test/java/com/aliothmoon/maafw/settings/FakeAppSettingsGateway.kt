@@ -146,8 +146,13 @@ class FakeAppSettingsGateway : AppSettingsGateway {
     }
 
     override val pipOnHome = MutableStateFlow(true)
+    override val focusTap = MutableStateFlow(false)
 
     override suspend fun setPipOnHome(enabled: Boolean) {
         pipOnHome.value = enabled
+    }
+
+    override suspend fun setFocusTap(enabled: Boolean) {
+        focusTap.value = enabled
     }
 }

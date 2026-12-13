@@ -190,6 +190,10 @@ data class AppSettings(
     @PrefKey(default = "true")
     val pipOnHome: String = "true",
 
+    /** 仅对后台任务生效，默认保留原有按住时长。 */
+    @PrefKey(default = "false")
+    val focusTap: String = "false",
+
     /** Mirror酱 CDK；只在更新源为 Mirror酱 时有意义，下载解析时带上 */
     @PrefKey(default = "")
     val mirrorchyanCdk: String = "",

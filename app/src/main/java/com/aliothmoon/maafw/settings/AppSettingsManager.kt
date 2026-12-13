@@ -100,6 +100,7 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
                     updateChannel to AppSettings::updateChannel,
                     updateSource to AppSettings::updateSource,
                     pipOnHome to AppSettings::pipOnHome,
+                    focusTap to AppSettings::focusTap,
                 )
             }
     }
@@ -209,6 +210,9 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
     private val _pipOnHome = MutableStateFlow(defaults.pipOnHome.toBoolean())
     override val pipOnHome: StateFlow<Boolean> = _pipOnHome.asStateFlow()
 
+    private val _focusTap = MutableStateFlow(defaults.focusTap.toBoolean())
+    override val focusTap: StateFlow<Boolean> = _focusTap.asStateFlow()
+
     private val _mirrorchyanCdk = MutableStateFlow(defaults.mirrorchyanCdk)
     override val mirrorchyanCdk: StateFlow<String> = _mirrorchyanCdk.asStateFlow()
 
@@ -248,6 +252,7 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
                 _updateChannel.value = parseUpdateChannel(s.updateChannel)
                 _updateSource.value = parseUpdateSource(s.updateSource)
                 _pipOnHome.value = s.pipOnHome.toBoolean()
+                _focusTap.value = s.focusTap.toBoolean()
                 _mirrorchyanCdk.value = s.mirrorchyanCdk
                 _scheduleAppBlacklist.value = parsePackageList(s.scheduleAppBlacklist)
                 // 必须是最后一行：置位即宣告上面全部就位
@@ -412,6 +417,10 @@ class AppSettingsManager(private val context: Context) : AppSettingsGateway {
 
     override suspend fun setPipOnHome(enabled: Boolean): Unit = with(AppSettingsSchema) {
         context.dataStore.edit { it[pipOnHome] = enabled.toString() }
+    }
+
+    override suspend fun setFocusTap(enabled: Boolean): Unit = with(AppSettingsSchema) {
+        context.dataStore.edit { it[focusTap] = enabled.toString() }
     }
 
     override suspend fun setMirrorchyanCdk(cdk: String): Unit = with(AppSettingsSchema) {

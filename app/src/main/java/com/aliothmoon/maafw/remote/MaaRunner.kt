@@ -92,6 +92,7 @@ class MaaRunner(
      */
     private var agents: List<ActiveAgent> = emptyList()
     private var loadedAgents: List<AgentPayload> = emptyList()
+    private var loadedFocusTap = false
 
     /** app 侧经 binder 现读设置后设置；不设时框架核心默认 false，出错不存现场图 */
     @Volatile
@@ -283,6 +284,7 @@ class MaaRunner(
                 reason = PrepareFailureCode.FRAMEWORK_NOT_LOADED
                 return
             }
+            DriverClass.setFocusTap(payload.focusTap && payload.displayMode == DisplayMode.BACKGROUND)
             val prepared = prepare(lib, payload)
             if (prepared != null) {
                 if (isStopRequested()) {
@@ -351,6 +353,7 @@ class MaaRunner(
                 outcome = RunOutcome.FOREGROUND_CAPTURE_CHANGED
                 reason = it
             }
+            DriverClass.setFocusTap(false)
             releasePrimaryInputGuard()
             synchronized(lifecycleLock) {
                 running = false
@@ -576,7 +579,9 @@ class MaaRunner(
         val agentLib = MaaAgentClientLoader.library
             ?: return agentLaunchFailed("libMaaAgentClient.so not loaded, cannot launch agents")
 
-        val reusable = loadedAgents == payload.agents &&
+        // Agent 进程会跨轮复用，开关变化时要同步更新其战斗按压策略。
+        val focusTap = payload.focusTap && payload.displayMode == DisplayMode.BACKGROUND
+        val reusable = loadedFocusTap == focusTap && loadedAgents == payload.agents &&
             agents.size == payload.agents.size &&
             agents.all { it.session.isAlive() && agentLib.MaaAgentClientAlive(it.client).toInt() != 0 }
         if (reusable) {
@@ -611,7 +616,7 @@ class MaaRunner(
                         apkPath = payload.apkPath,
                         nativeLibraryDir = payload.nativeLibraryDir,
                         workingDir = workingDir,
-                        piEnv = payload.piEnv,
+                        piEnv = payload.piEnv + ("PI_CLIENT_FOCUS_TAP" to if (focusTap) "1" else "0"),
                     ),
                 )
             } catch (e: AgentLaunchException) {
@@ -648,6 +653,7 @@ class MaaRunner(
 
         agents = started
         loadedAgents = payload.agents
+        loadedFocusTap = focusTap
         return null
     }
 

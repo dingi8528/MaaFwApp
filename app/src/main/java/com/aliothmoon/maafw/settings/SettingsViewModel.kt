@@ -123,6 +123,8 @@ class SettingsViewModel(
             runDurationLimitEnabled = durationLimitEnabled,
             runDurationLimitMinutes = durationLimitMinutes,
         )
+    }.combine(appSettings.focusTap) { base, enabled ->
+        base.copy(focusTap = enabled)
     }.combine(appSettings.uiScale) { base, uiScale ->
         base.copy(uiScale = uiScale)
     }.stateIn(
@@ -179,6 +181,10 @@ class SettingsViewModel(
 
             is SettingsIntent.SetPipOnHome -> viewModelScope.launch {
                 appSettings.setPipOnHome(intent.enabled)
+            }
+
+            is SettingsIntent.SetFocusTap -> viewModelScope.launch {
+                appSettings.setFocusTap(intent.enabled)
             }
 
             is SettingsIntent.SetRunDurationLimitEnabled -> viewModelScope.launch {

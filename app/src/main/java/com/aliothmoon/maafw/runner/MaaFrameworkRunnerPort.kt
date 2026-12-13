@@ -68,6 +68,7 @@ class MaaFrameworkRunnerPort(
     private val servicePort: PrivilegedServicePort,
     /** 取值函数而不是实例：sink → RunJournal → FocusDispatcher → RunnerPort 成环，构造时解析会栈溢出 */
     private val textInputSink: () -> ITextInputSink,
+    private val focusTap: () -> Boolean = { false },
 ) : RunnerPort {
 
     private val _state = MutableStateFlow(RunnerState())
@@ -455,6 +456,7 @@ class MaaFrameworkRunnerPort(
             screenWidth = width,
             screenHeight = height,
             displayMode = mode.displayMode,
+            focusTap = mode == RunMode.BACKGROUND && focusTap(),
             tasks = plan.tasks.map {
                 RuntimeTaskPayload(
                     taskName = it.taskName,

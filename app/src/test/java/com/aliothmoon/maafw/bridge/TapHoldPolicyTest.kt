@@ -1,9 +1,20 @@
 package com.aliothmoon.maafw.bridge
 
+import com.aliothmoon.maafw.remote.internal.ActivityUtils.TapFocus
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class TapHoldPolicyTest {
+
+    @Test
+    fun `focus tap preserves the frame guard and unknown focus fallback`() {
+        assertEquals(100L, TapHoldPolicy.minHoldMs(30f, TapFocus.GAME, true))
+        assertEquals(275L, TapHoldPolicy.minHoldMs(30f, TapFocus.OTHER_DISPLAY, false))
+        assertEquals(300L, TapHoldPolicy.minHoldMs(10f, TapFocus.GAME, false))
+        assertEquals(500L, TapHoldPolicy.minHoldMs(3f, TapFocus.OTHER_DISPLAY, true))
+        assertEquals(500L, TapHoldPolicy.minHoldMs(-1f, TapFocus.UNKNOWN, true))
+        assertEquals(200L, TapHoldPolicy.minHoldMs(60f, TapFocus.UNKNOWN, false))
+    }
 
     @Test
     fun `unknown and invalid fps keep the 200 ms floor`() {

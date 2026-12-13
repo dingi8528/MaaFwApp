@@ -33,6 +33,7 @@ data class RunPlanPayload(
      * 特权进程侧还会补 `PI_CLIENT_MAAFW_VERSION`
      */
     val piEnv: Map<String, String> = emptyMap(),
+    val focusTap: Boolean = false,
 )
 
 @Serializable
