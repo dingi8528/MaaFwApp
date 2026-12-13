@@ -109,7 +109,6 @@ private data class SettingsSnapshot(
     val saveOnError: Boolean = true,
     val themeStyle: ThemeStyle = ThemeStyle.DEFAULT,
     val quick: QuickSnapshot = QuickSnapshot(),
-    val foregroundUsePrivilege: Boolean = false,
 )
 
 
@@ -181,8 +180,6 @@ class SessionViewModel(
         appSettings.debugMode,
     ) { runMode, overlayMode, screenSaver, resolution, debug ->
         SettingsSnapshot(runMode, overlayMode, screenSaver, resolution, debug)
-    }.combine(appSettings.foregroundUsePrivilege) { snapshot, enabled ->
-        snapshot.copy(foregroundUsePrivilege = enabled)
     }.combine(appSettings.themeStyle) { snapshot, style ->
         snapshot.copy(themeStyle = style)
     }.combine(appSettings.saveOnError) { snapshot, save ->
@@ -389,7 +386,6 @@ class SessionViewModel(
             saveOnError = settings.saveOnError,
             themeStyle = settings.themeStyle,
             runMode = runMode,
-            foregroundUsePrivilege = settings.foregroundUsePrivilege,
             overlayControlMode = settings.overlayControlMode,
             screenSaverEnabled = settings.screenSaverEnabled,
             closeAppAfterTask = settings.quick.closeAppAfterTask,
@@ -398,9 +394,7 @@ class SessionViewModel(
             resolutionPreset = settings.resolutionPreset,
             remoteAccess = privileged.access,
             remoteAccessGranting = privileged.granting,
-            shizukuReadiness = if (runMode == RunMode.FOREGROUND && !settings.foregroundUsePrivilege) {
-                ShizukuReadiness()
-            } else privileged.readiness,
+            shizukuReadiness = privileged.readiness,
             privilegedService = privileged.serviceState,
             systemPermissions = privileged.systemPermissions,
         )
@@ -612,22 +606,6 @@ class SessionViewModel(
             // 运行模式在 prepare 阶段读一次就固定，运行中改会让这轮的屏与下轮的判定对不上
             is SessionIntent.SetRunMode -> guarded {
                 appSettings.setRunMode(intent.mode)
-                if (intent.mode == RunMode.BACKGROUND || appSettings.foregroundUsePrivilege.value) {
-                    promptForShizukuIfMissing()
-                } else {
-                    shizukuGuideForced.value = false
-                }
-            }
-
-            SessionIntent.UseOrdinaryForeground -> guarded {
-                shizukuGuideForced.value = false
-                appSettings.setForegroundUsePrivilege(false)
-                appSettings.setRunMode(RunMode.FOREGROUND)
-            }
-
-            is SessionIntent.SetForegroundUsePrivilege -> guarded {
-                appSettings.setForegroundUsePrivilege(intent.enabled)
-                if (intent.enabled) promptForShizukuIfMissing() else shizukuGuideForced.value = false
             }
 
             is SessionIntent.SetOverlayControlMode -> guarded {
@@ -835,7 +813,7 @@ class SessionViewModel(
      * 只靠上线那次全集代授补不回来
      */
     private suspend fun requestSystemPermission(permission: SystemPermission) {
-        if (!appSettings.ordinaryForeground && permissionGateway.quickGrant(permission)) return
+        if (permissionGateway.quickGrant(permission)) return
         emitEffect(SessionEffect.RequestSystemPermission(permission))
     }
 
@@ -861,18 +839,13 @@ class SessionViewModel(
         emitEffect(SessionEffect.ShowMessage(message))
     }
 
-    /** 普通前台按主屏中间的 16:9 区域采集，不要求修改系统分辨率。 */
+    /**
+     * 打开控制层前的两道闸：特权后端连上了没、主屏比例合不合
+     *
+     * 校验放在这里而不是 `OverlayController`：那一层只管挂窗口，判不出「该不该挂」；
+     * 而且拦下之后要给的是可操作的提示（去改分辨率），那是 UI 层的事
+     */
     private suspend fun openControlOverlay() {
-        if (appSettings.ordinaryForeground) {
-            permissionGateway.refresh()
-            val permissions = permissionGateway.systemPermissions.value
-            when {
-                !permissions.accessibility -> requestSystemPermission(SystemPermission.Accessibility)
-                !permissions.overlay -> requestSystemPermission(SystemPermission.Overlay)
-                else -> emitEffect(SessionEffect.ShowOverlay)
-            }
-            return
-        }
         if (permissionGateway.serviceState.value != PrivilegedServiceState.Connected) {
             emitEffect(SessionEffect.ShowMessage(uiTextOf(R.string.foreground_service_required)))
             return
@@ -927,8 +900,6 @@ class SessionViewModel(
             emitEffect(SessionEffect.ShowMessage(uiTextOf(R.string.runner_foreground_blocked)))
             return
         }
-        // 即使用户曾关闭提示，也不能让一次后台启动只返回难以理解的连接失败。
-        if (surface == TaskSurface.InApp && promptForShizukuIfMissing()) return
         // 悬浮窗里弹不了确认框：提醒类照跑，由运行日志兜底
         val trigger = when (surface) {
             TaskSurface.InApp -> RunTrigger.Manual
@@ -944,7 +915,7 @@ class SessionViewModel(
                 emitEffect(SessionEffect.ShowMessage(uiTextOf(R.string.msg_project_not_loaded)))
 
             RunLaunchResult.NoExecutableTasks ->
-                emitEffect(SessionEffect.ShowMessage(uiTextOf(R.string.msg_no_executable_tasks), surface))
+                emitEffect(SessionEffect.ShowMessage(uiTextOf(R.string.msg_no_executable_tasks)))
 
             // 首页只跑当前激活的配置，不点名，所以这条到不了这里；定时才会撞上
             RunLaunchResult.ConfigurationMissing ->
@@ -968,22 +939,11 @@ class SessionViewModel(
                 emitEffect(SessionEffect.ShowMessage(uiTextOf(R.string.msg_cannot_start, result.reason)))
 
             is RunLaunchResult.Blocked ->
-                emitEffect(SessionEffect.ShowMessage(result.reason, surface))
+                emitEffect(SessionEffect.ShowMessage(result.reason))
 
             is RunLaunchResult.NeedsConfirmation ->
                 emitEffect(SessionEffect.ConfirmStart(result.prompt, acknowledged + result.token, startFromInstanceId))
         }
-    }
-
-    /** 切入后台和手动启动时重查。复用仍存活的特权服务，Root 不走 Shizuku 引导。 */
-    private suspend fun promptForShizukuIfMissing(): Boolean {
-        if (permissionGateway.state.value.configuredBackend != RemoteBackend.SHIZUKU ||
-            permissionGateway.serviceState.value == PrivilegedServiceState.Connected
-        ) return false
-        if (!permissionGateway.resolveReadinessIgnoringSkip().needsGuidance) return false
-        // 常规引导本来就会展示时，不叠第二层，避免用户必须连点两次关闭。
-        if (!permissionGateway.readiness.value.needsGuidance) shizukuGuideForced.value = true
-        return true
     }
 
     /**

@@ -30,14 +30,14 @@ object RemoteAccessCoordinator : RemoteAccessPort {
         RemoteBackend.SHIZUKU to ShizukuManager
     )
 
-    fun initialize(backendProvider: () -> RemoteBackend, requestRootOnStartup: Boolean) {
+    fun initialize(backendProvider: () -> RemoteBackend) {
         this.backendProvider = backendProvider
         if (initialized.compareAndSet(false, true)) {
             backends.values.forEach { it.addStateListener(listener) }
             
             scope.launch {
                 val backend = configuredBackend()
-                if (requestRootOnStartup && backend == RemoteBackend.ROOT) {
+                if (backend == RemoteBackend.ROOT) {
                     backends.getValue(RemoteBackend.ROOT).requestPermission()
                 }
             }

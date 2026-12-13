@@ -1,6 +1,0 @@
-<resources>
-    <string name="projection_notification_title">前台游戏画面识别</string>
-    <string name="projection_notification_text">正在读取主屏幕。点按此通知可停止共享并结束任务。</string>
-    <string name="projection_stopped">屏幕共享已结束，任务已停止。请回到游戏横屏，重新开始任务并允许共享整个屏幕。</string>
-    <string name="projection_accessibility_disconnected">无障碍服务已断开，任务已停止。请在系统“无障碍”中重新开启本应用的服务，返回游戏后重新开始任务。</string>
-</resources>

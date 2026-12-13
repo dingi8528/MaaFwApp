@@ -5,7 +5,6 @@ import com.aliothmoon.maafw.R
 import com.aliothmoon.maafw.IMaaRunnerCallback
 import com.aliothmoon.maafw.ITextInputSink
 import com.aliothmoon.maafw.RemoteService
-import com.aliothmoon.maafw.capture.OrdinaryCapture
 import com.aliothmoon.maafw.constant.AppPaths
 import com.aliothmoon.maafw.constant.DefaultDisplayConfig
 import com.aliothmoon.maafw.domain.RunMode
@@ -69,7 +68,6 @@ class MaaFrameworkRunnerPort(
     private val servicePort: PrivilegedServicePort,
     /** 取值函数而不是实例：sink → RunJournal → FocusDispatcher → RunnerPort 成环，构造时解析会栈溢出 */
     private val textInputSink: () -> ITextInputSink,
-    private val ordinary: OrdinaryRunHook? = null,
 ) : RunnerPort {
 
     private val _state = MutableStateFlow(RunnerState())
@@ -113,7 +111,7 @@ class MaaFrameworkRunnerPort(
         // 都会 destroy 远端，而死亡通知在那之前就解绑了，状态只落到 Disconnected / Connecting
         scope.launch {
             servicePort.serviceState.collect { serviceState ->
-                if (ordinary?.active == null && remoteGone(serviceState)) {
+                if (remoteGone(serviceState)) {
                     abortRun(uiTextOf(R.string.msg_fail_privileged_exited), "privileged process gone mid-run ($serviceState), forcing abort")
                 }
             }
@@ -161,7 +159,7 @@ class MaaFrameworkRunnerPort(
     }
 
     private suspend fun remoteRunning(): Boolean? = withContext(MaaDispatchers.IO) {
-        runCatching { (ordinary?.active ?: servicePort.serviceOrNull())?.isRunning() }.getOrNull()
+        runCatching { servicePort.serviceOrNull()?.isRunning() }.getOrNull()
     }
 
     /**
@@ -322,7 +320,7 @@ class MaaFrameworkRunnerPort(
 
         return withContext(MaaDispatchers.IO) {
             try {
-                if (ordinary?.active == null) connectFailure()?.let { (reason, error) ->
+                connectFailure()?.let { (reason, error) ->
                     return@withContext failPreparation(reason, executionId, error)
                 }
                 val rejection = launchOnService(plan, executionId)
@@ -372,7 +370,7 @@ class MaaFrameworkRunnerPort(
         }
         _state.update { it.copy(phase = RunnerPhase.Stopping) }
         return withContext(MaaDispatchers.IO) {
-            runCatching { (ordinary?.active ?: servicePort.serviceOrNull())?.stopRun() }
+            runCatching { servicePort.serviceOrNull()?.stopRun() }
                 .fold(
                     onSuccess = { RunnerCommandResult.Accepted },
                     onFailure = {
@@ -399,7 +397,6 @@ class MaaFrameworkRunnerPort(
      */
     private suspend fun launchOnService(plan: RunPlan, executionId: String): UiText? {
         val piRoot = installer.installedDir()
-        ordinary?.active?.let { return prepareAndStart(plan, piRoot, it, executionId) }
         return servicePort.useService { service -> prepareAndStart(plan, piRoot, service, executionId) }
     }
 
@@ -412,7 +409,7 @@ class MaaFrameworkRunnerPort(
         // 调试模式：把 app + 特权进程的 logcat 抓到 external/debug/logcat（对齐 MaaMeow）。
         // 跟主服务同后端；bind 只在首次生效，startCapture 对已抓的 pid 是空操作。
         // 排在 setup 之前：它不依赖 setup，而 setup 失败正是最需要现场的时候
-        if (service !== ordinary?.active && debugMode()) {
+        if (debugMode()) {
             scope.launch(MaaDispatchers.IO) {
                 runCatching {
                     val backend = servicePort.currentBackend ?: return@runCatching
@@ -433,7 +430,7 @@ class MaaFrameworkRunnerPort(
             .onFailure { Timber.w(it, "setSaveOnError failed") }
         runCatching { service.setTextInputSink(textInputSink()) }
             .onFailure { Timber.w(it, "setTextInputSink failed") }
-        val mode = if (service === ordinary?.active) RunMode.FOREGROUND else runMode()
+        val mode = runMode()
         if (!service.bounded("setVirtualDisplayMode") { it.setVirtualDisplayMode(mode.displayMode) }) {
             return uiTextOf(R.string.msg_reject_switch_display_mode, mode)
         }
@@ -454,14 +451,7 @@ class MaaFrameworkRunnerPort(
         bindRunnerCallback(service, ExecutionCallback(executionId, plan.taskLabelMap()))
 
         val payload = RunPlanPayload(
-            resourcePaths = buildList {
-                plan.resourceBundlePaths().mapTo(this) { File(piRoot, it).absolutePath }
-                // Only a horizontally cropped main display needs the optional wide-screen bundle.
-                if (service === ordinary?.active && OrdinaryCapture.horizontallyCropped) {
-                    val wide = File(piRoot, "resource/ordinary_wide")
-                    if (wide.isDirectory) add(wide.absolutePath)
-                }
-            },
+            resourcePaths = plan.resourceBundlePaths().map { File(piRoot, it).absolutePath },
             screenWidth = width,
             screenHeight = height,
             displayMode = mode.displayMode,
@@ -496,7 +486,7 @@ class MaaFrameworkRunnerPort(
         call: String,
         timeoutMs: Long = DISPLAY_CALL_TIMEOUT_MS,
         block: (RemoteService) -> R,
-    ): R = if (this === ordinary?.active) block(this) else servicePort.callOrRestart(this, call, timeoutMs, block)
+    ): R = servicePort.callOrRestart(this, call, timeoutMs, block)
 
     private fun shouldRetryStop(executionId: String): Boolean {
         val current = _state.value

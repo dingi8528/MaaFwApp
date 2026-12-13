@@ -1,6 +1,0 @@
-<resources>
-    <string name="projection_notification_title">Foreground game capture</string>
-    <string name="projection_notification_text">Reading the main screen. Tap here to stop sharing and end the task.</string>
-    <string name="projection_stopped">Screen sharing ended. To restart the task, return to the game in landscape and share the entire screen.</string>
-    <string name="projection_accessibility_disconnected">The accessibility service disconnected, so the task stopped. Re-enable the service in Accessibility settings, then return to the game and restart the task.</string>
-</resources>

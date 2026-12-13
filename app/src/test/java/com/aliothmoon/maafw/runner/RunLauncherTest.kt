@@ -85,13 +85,11 @@ class RunLauncherTest {
         configurationStore: InMemoryUserConfigurationStore = store(),
         runMode: RunMode = RunMode.BACKGROUND,
         journal: RunJournal = DiscardingRunJournal,
-        ordinaryPath: (() -> RunEnvironment?)? = null,
     ) = RunLauncher(
         projectRepository = FakeProjectRepository(project),
         configurationStore = configurationStore,
         runnerPort = runner,
         prechecks = prechecks,
-        ordinaryPath = ordinaryPath,
         hooks = hooks,
         runMode = { runMode },
         scope = scope,
@@ -221,38 +219,6 @@ class RunLauncherTest {
         // 检查在改环境之前，挂载物一个都不该跑
         assertEquals(emptyList<String>(), hook.log)
         assertEquals(RunnerPhase.Idle, runner.state.value.phase)
-    }
-
-    @Test
-    fun `ordinary foreground acquires and releases only the local environment`() = runTest(testDispatcher) {
-        val local = RecordingHook("projection", Anchor.BeforeDispatch)
-        val privileged = RecordingHook("privileged", Anchor.BeforeDispatch)
-        val runner = fastStub(backgroundScope)
-        val entry = launcher(
-            scope = backgroundScope,
-            runner = runner,
-            runMode = RunMode.FOREGROUND,
-            prechecks = listOf(precheck { error("must not ask for Shizuku") }),
-            hooks = listOf(privileged),
-            ordinaryPath = { RunEnvironment(listOf(ForegroundModePrecheck), listOf(local)) },
-        )
-        assertEquals(RunLaunchResult.Started, entry.launch(RunTrigger.Overlay))
-        advanceTimeBy(1_000)
-        assertEquals(listOf("engage:projection", "release:projection"), local.log)
-        assertTrue(privileged.log.isEmpty())
-    }
-
-    @Test
-    fun `background cannot bypass the privileged precheck with ordinary foreground enabled`() = runTest(testDispatcher) {
-        val entry = launcher(
-            scope = backgroundScope,
-            runner = fastStub(backgroundScope),
-            runMode = RunMode.BACKGROUND,
-            prechecks = listOf(precheck("privileged") { Verdict.Block(uiTextOf(R.string.runner_foreground_blocked)) }),
-            ordinaryPath = { error("must not request screen sharing in the background") },
-        )
-        val result = entry.launch(RunTrigger.Manual) as RunLaunchResult.Blocked
-        assertEquals(BlockSource.Precheck("privileged"), result.source)
     }
 
     @Test

@@ -6,10 +6,7 @@ import com.aliothmoon.maafw.i18n.uiTextOf
 import com.aliothmoon.maafw.util.ScreenSize
 
 /** Read the primary display when Start is pressed; the home resolution controls also allow portrait. */
-class ForegroundDisplayPrecheck(
-    private val ordinaryForeground: () -> Boolean = { false },
-    private val currentSize: () -> Pair<Int, Int>?,
-) : RunPrecheck {
+class ForegroundDisplayPrecheck(private val currentSize: () -> Pair<Int, Int>?) : RunPrecheck {
     override val id: String = "foreground-display"
 
     override suspend fun evaluate(ctx: RunContext): Verdict {
@@ -18,9 +15,7 @@ class ForegroundDisplayPrecheck(
         return if (size != null && ScreenSize.isLandscape16x9(size.first, size.second)) {
             Verdict.Pass
         } else {
-            val hint = if (ordinaryForeground()) R.string.ordinary_landscape_required
-            else R.string.runner_foreground_landscape_required
-            Verdict.Block(uiTextOf(hint))
+            Verdict.Block(uiTextOf(R.string.runner_foreground_landscape_required))
         }
     }
 }

@@ -26,12 +26,7 @@ static void nativeShutdownPreview(JNIEnv *env, jclass clazz) {
 
 static jobject nativeSetupNativeCapturer(JNIEnv *env, jclass clazz, jint width, jint height) {
     (void) clazz;
-    return SetupNativeCapturer(env, width, height, width, height);
-}
-
-static jobject nativeSetupCroppedCapturer(JNIEnv *env, jclass, jint width, jint height,
-                                          jint gameWidth, jint gameHeight) {
-    return SetupNativeCapturer(env, width, height, gameWidth, gameHeight);
+    return SetupNativeCapturer(env, width, height);
 }
 
 static void nativeReleaseNativeCapturer(JNIEnv *env, jclass clazz) {
@@ -65,7 +60,6 @@ static jstring nativeDescribeReleaseStage(JNIEnv *env, jclass clazz) {
 static JNINativeMethod gMethods[] = {
         {"ping",                  "()Ljava/lang/String;",        reinterpret_cast<void *>(ping)},
         {"setupNativeCapturer",   "(II)Landroid/view/Surface;",  reinterpret_cast<void *>(nativeSetupNativeCapturer)},
-        {"setupCroppedCapturer", "(IIII)Landroid/view/Surface;", reinterpret_cast<void *>(nativeSetupCroppedCapturer)},
         {"releaseNativeCapturer", "()V",                         reinterpret_cast<void *>(nativeReleaseNativeCapturer)},
         {"setPreviewSurface",     "(Ljava/lang/Object;)V",       reinterpret_cast<void *>(nativeSetPreviewSurface)},
         {"shutdownPreview",       "()V",                         reinterpret_cast<void *>(nativeShutdownPreview)},

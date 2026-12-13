@@ -33,9 +33,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * 普通前台在应用进程内运行，其余模式在特权进程内运行。
+ * 特权进程内的 MaaFramework 执行器
  *
- * native handle 只由当前执行器持有，调用方经统一的回调接口接收事件与结果。
+ * native handle 全部只存在于这里；app 侧只经 binder 拿事件与结果
  * 单工作线程串行：MaaFramework 的一个 Tasker 同时只跑一轮
  */
 class MaaRunner(
@@ -54,7 +54,7 @@ class MaaRunner(
     /** Binder stop can arrive while the worker is still preparing native handles. */
     private val lifecycleLock = Any()
     private var running = false
-    @Volatile private var stopRequested = false
+    private var stopRequested = false
     private var primaryCaptureFailure: String? = null
     private var runGeneration = 0L
     private val callbackRef = AtomicReference<IMaaRunnerCallback?>()
@@ -123,12 +123,7 @@ class MaaRunner(
     private val eventSink = MaaFrameworkLibrary.MaaEventCallback { _, message, detailsJson, _ ->
         Ln.i("MaaEventCallback on $message")
         runCatching {
-            // Native can finish a cancelled task as Succeeded. Keep its group interrupted
-            // in the UI and history. Never hold lifecycleLock in this native callback.
-            val terminal = message == "Tasker.Task.Succeeded" || message == "Tasker.Task.Failed"
-            if (!terminal || !stopRequested) {
-                callbackRef.get()?.onEvent(message.orEmpty(), detailsJson.orEmpty())
-            }
+            callbackRef.get()?.onEvent(message.orEmpty(), detailsJson.orEmpty())
         }.onFailure {
             // 回调穿回 native 会直接崩进程
             Ln.w("MaaRunner: event dispatch failed: ${it.message}")
@@ -317,23 +312,21 @@ class MaaRunner(
                     anyFailed = true
                     // 上面查过之后才叫停的，Tasker 正在停，新任务投不进去
                     val stopped = isStopRequested()
-                    if (stopped) cancelled = true
                     notify { onTaskFinished(task.taskName, false, "PostTask rejected", stopped) }
                     return@forEachIndexed
                 }
                 val status = lib.MaaTaskerWait(currentTasker, taskId)
                 awaitPrimaryInputStopRequests()
                 val captureChanged = synchronized(lifecycleLock) { primaryCaptureFailure != null }
-                // PostStop 后 Wait 仍可能返回 SUCCEEDED。以本轮的主动停止为准，避免中途
-                // 撤销录屏或无障碍后，面板显示成功而整轮记录为取消。
-                val stopped = isStopRequested()
-                val success = status == MaaStatus.SUCCEEDED && !captureChanged && !stopped
+                val success = status == MaaStatus.SUCCEEDED && !captureChanged
                 if (!success) anyFailed = true
-                val message = if (stopped) "cancelled" else statusText(status)
-                notify { onTaskFinished(task.taskName, success, message, stopped) }
+                // PostStop 一发，在跑的任务就带着失败从 Wait 返回：外壳叫停的不算任务自己失败。
+                // 只认外壳的 stop，pipeline 经 agent 自己 PostStop 的照旧算失败
+                val stopped = !success && isStopRequested()
+                notify { onTaskFinished(task.taskName, success, statusText(status), stopped) }
 
                 // Stop 之后 Tasker 会把剩余任务直接判失败，这里提前收尾避免刷一串假失败
-                if (stopped || captureChanged || lib.MaaTaskerStopping(currentTasker).toInt() != 0) {
+                if (captureChanged || lib.MaaTaskerStopping(currentTasker).toInt() != 0) {
                     cancelled = true
                 }
             }

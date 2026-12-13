@@ -31,19 +31,6 @@ sealed interface RunPlanResult {
 /** ProjectDefinition + UserConfiguration → RunPlan；UI 不得绕过此模块拼 pipeline JSON */
 object RunPlanBuilder {
 
-    /** Read the same channel list as the login options. A component can include an Activity. */
-    internal fun gamePackages(option: OptionDefinition?): Set<String> {
-        val choices = (option as? OptionDefinition.Choice)?.cases ?: return emptySet()
-        return choices.mapNotNullTo(linkedSetOf()) { choice ->
-            val node = choice.pipelineOverride["打开游戏"] as? JsonObject
-            val action = node?.get("action") as? JsonObject
-            if (action?.get("type") != JsonPrimitive("StartApp")) return@mapNotNullTo null
-            val params = action["param"] as? JsonObject
-            val pkg = params?.get("package") as? JsonPrimitive
-            pkg?.content?.substringBefore('/')?.takeIf { pkg.isString && it.isNotBlank() }
-        }
-    }
-
     // 闭括号必须转义：Android ICU 对孤立 } 抛 PatternSyntaxException（JVM 单测则宽容）
     private val PLACEHOLDER = Regex("""\{([^{}]+)\}""")
 
@@ -206,7 +193,6 @@ object RunPlanBuilder {
                     )
                 },
                 skippedTasks = skippedTasks,
-                foregroundPackages = gamePackages(definition.options["包名"]),
             ),
         )
     }

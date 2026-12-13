@@ -46,4 +46,3 @@ set_target_properties(agentexec PROPERTIES
 
 target_link_libraries(bridge log android jnigraphics mediandk EGL GLESv2)
 target_link_libraries(launcher log)
-target_link_libraries(agentexec dl)

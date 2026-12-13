@@ -64,7 +64,7 @@ class ShizukuDownMonitor(
             store.isLoaded.first { it }
         } != null
         if (!ready) return
-        if (appSettings.ordinaryForeground || appSettings.startupBackend.value != RemoteBackend.SHIZUKU) return
+        if (appSettings.startupBackend.value != RemoteBackend.SHIZUKU) return
         val enabled = store.strategies.value.count { it.enabled }
         if (enabled == 0) return
         if (awaitAvailable()) return

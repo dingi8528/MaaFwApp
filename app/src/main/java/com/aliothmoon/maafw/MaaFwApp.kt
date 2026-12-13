@@ -111,10 +111,8 @@ class MaaFwApp : Application() {
 
     fun postCreate(koin: Koin) {
         koin.get<PermissionManager>()
-        val settings = koin.get<AppSettingsManager>()
-        RemoteServiceManager.initialize(this, requestRootOnStartup = !settings.ordinaryForeground) {
-            settings.startupBackend.value
-        }
+        val provider = koin.get<AppSettingsManager>().startupBackend::value
+        RemoteServiceManager.initialize(this, provider)
         koin.get<OverlayController>().setup()
         koin.get<SessionMessagePresenter>().setup()
         koin.get<ScreenSaverOverlayManager>().setup()

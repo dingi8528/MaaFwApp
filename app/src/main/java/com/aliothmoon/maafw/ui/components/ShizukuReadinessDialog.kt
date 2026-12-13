@@ -24,16 +24,11 @@ fun ShizukuReadinessDialog(
     onDismiss: () -> Unit,
     onSwitchToRoot: () -> Unit,
     isRequesting: Boolean = false,
-    onUseOrdinaryForeground: (() -> Unit)? = null,
 ) {
     if (!readiness.needsGuidance) return
 
-    val alternative = when {
-        readiness.canSwitchToRoot -> stringResource(R.string.dialog_shizuku_switch_to_root)
-        onUseOrdinaryForeground != null -> stringResource(R.string.dialog_use_ordinary_foreground)
-        else -> null
-    }
-    val onAlternative = if (readiness.canSwitchToRoot) onSwitchToRoot else onUseOrdinaryForeground ?: {}
+    val switchToRootText = stringResource(R.string.dialog_shizuku_switch_to_root)
+        .takeIf { readiness.canSwitchToRoot }
     val skipText = stringResource(R.string.dialog_shizuku_skip_check)
 
     when (readiness.stage) {
@@ -43,8 +38,8 @@ fun ShizukuReadinessDialog(
             icon = Icons.Outlined.WarningAmber,
             confirmText = stringResource(R.string.dialog_shizuku_install_confirm),
             onConfirm = onInstall,
-            neutralText = alternative,
-            onNeutralClick = onAlternative,
+            neutralText = switchToRootText,
+            onNeutralClick = onSwitchToRoot,
             dismissText = skipText,
             onDismissRequest = onDismiss,
         )
@@ -55,8 +50,8 @@ fun ShizukuReadinessDialog(
             icon = Icons.Outlined.Build,
             confirmText = stringResource(R.string.dialog_shizuku_open_app),
             onConfirm = onOpenApp,
-            neutralText = alternative,
-            onNeutralClick = onAlternative,
+            neutralText = switchToRootText,
+            onNeutralClick = onSwitchToRoot,
             dismissText = skipText,
             onDismissRequest = onDismiss,
         )
@@ -69,8 +64,8 @@ fun ShizukuReadinessDialog(
                 if (isRequesting) R.string.permission_requesting else R.string.permission_request,
             ),
             onConfirm = onRequestAuth,
-            neutralText = alternative,
-            onNeutralClick = onAlternative,
+            neutralText = switchToRootText,
+            onNeutralClick = onSwitchToRoot,
             dismissText = skipText,
             onDismissRequest = onDismiss,
         )

@@ -18,10 +18,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
@@ -29,8 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.aliothmoon.maafw.R
-import com.aliothmoon.maafw.i18n.UiText
-import com.aliothmoon.maafw.i18n.asString
 import com.aliothmoon.maafw.runner.RunLogSnapshot
 import com.aliothmoon.maafw.runner.RunnerPhase
 import com.aliothmoon.maafw.runner.isBusy
@@ -41,9 +35,7 @@ import com.aliothmoon.maafw.theme.MaaDesignTokens
 import com.aliothmoon.maafw.theme.MaaTheme
 import com.aliothmoon.maafw.ui.components.maaClickable
 import com.aliothmoon.maafw.ui.tasks.RunLogPanel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 
@@ -64,20 +56,11 @@ fun OverlayPanel(
     onHide: () -> Unit,
     /** 每来一次就翻到日志页：从悬浮窗手动启动被受理时 */
     showLogRequests: Flow<Unit> = emptyFlow(),
-    launchMessages: Flow<UiText> = emptyFlow(),
     modifier: Modifier = Modifier,
 ) {
     val pagerState = rememberPagerState(initialPage = 0) { OverlayPanelTab.entries.size }
     val scope = rememberCoroutineScope()
     val logPageState = rememberSaveableStateHolder()
-    var message by remember { mutableStateOf<UiText?>(null) }
-    LaunchedEffect(launchMessages) {
-        launchMessages.collectLatest {
-            message = it
-            delay(10_000)
-            message = null
-        }
-    }
     LaunchedEffect(showLogRequests) {
         showLogRequests.collect { pagerState.animateScrollToPage(OverlayPanelTab.LOG.ordinal) }
     }
@@ -131,14 +114,6 @@ fun OverlayPanel(
                     }
                 }
             }
-            if (!phase.isBusy && message != null) {
-                Text(
-                    text = message.asString(),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(MaaDesignTokens.Overlay.gap),
@@ -168,10 +143,7 @@ fun OverlayPanel(
                     }
                 } else {
                     OverlayBarButton(
-                        onClick = {
-                            message = null
-                            onIntent(SessionIntent.Start(TaskSurface.Overlay))
-                        },
+                        onClick = { onIntent(SessionIntent.Start(TaskSurface.Overlay)) },
                         enabled = state.canStart,
                         filled = true,
                         modifier = Modifier.weight(1f),

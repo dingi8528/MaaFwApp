@@ -69,7 +69,6 @@ import org.koin.core.qualifier.named
 import org.koin.dsl.module
 
 val runnerModule = module {
-    single { com.aliothmoon.maafw.runner.OrdinaryRunHook(androidContext()) }
     // StubRunnerPort 保留给测试与 Preview，不再进 DI
     single<RunnerPort> {
         val context = androidContext()
@@ -84,7 +83,6 @@ val runnerModule = module {
             scope = get(named<AppCoroutineScope>()),
             servicePort = get(),
             textInputSink = { get<AccessibilityTextInputSink>() },
-            ordinary = get(),
         )
     }
 
@@ -176,27 +174,7 @@ val runnerModule = module {
             keyguardLocked = keyguardLocked,
             appLabel = { LauncherApps.label(androidContext(), it) ?: it },
         )
-        val settings = get<AppSettingsManager>()
-        // 普通前台只挂载本机可用的步骤。不得自动授权、启动特权进程或修改系统显示设置。
-        val ordinary = com.aliothmoon.maafw.runner.RunEnvironment(
-            prechecks = listOf(
-                ForegroundModePrecheck,
-                com.aliothmoon.maafw.runner.OrdinaryTaskPrecheck,
-                ForegroundDisplayPrecheck(ordinaryForeground = { true }) {
-                    com.aliothmoon.maafw.capture.OrdinaryCapture.captureSize(androidContext())
-                },
-            ),
-            hooks = listOf(
-                SessionLogHook(get()),
-                NotificationHook(get()),
-                get<com.aliothmoon.maafw.runner.OrdinaryRunHook>(),
-                OverlayClearHook { get<OverlayController>().awaitPanelCleared() },
-                KeepAliveHook(get()),
-                RunDurationLimitHook(settings = settings, runnerPort = get(), scope = get(named<AppCoroutineScope>())),
-            ),
-        )
         RunLauncher(
-            ordinaryPath = { ordinary.takeUnless { settings.foregroundUsePrivilege.value } },
             projectRepository = get(),
             configurationStore = get(),
             runnerPort = get(),

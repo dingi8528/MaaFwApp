@@ -183,12 +183,11 @@ object RemoteServiceManager : PrivilegedServicePort {
 
     fun initialize(
         context: Context,
-        requestRootOnStartup: Boolean = true,
         backendProvider: () -> RemoteBackend,
     ) {
         ServiceBootLogger.init()
         ShizukuManager.initSui(context.packageName)
-        RemoteAccessCoordinator.initialize(backendProvider, requestRootOnStartup)
+        RemoteAccessCoordinator.initialize(backendProvider)
         initializeConnectors(context)
     }
 

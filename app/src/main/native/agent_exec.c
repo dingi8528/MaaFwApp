@@ -7,7 +7,6 @@
  * PDEATHSIG 认的是 fork 它的那条线程，线程退出同样触发，所以只能从常驻线程拉起
  * 出错写 stderr：ExecAgentHost 把它接进运行日志
  */
-#include <dlfcn.h>
 #include <errno.h>
 #include <signal.h>
 #include <stdio.h>
@@ -38,17 +37,6 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    // Android 10+ 的普通应用只能从 APK 安装的 nativeLibraryDir 执行程序。
-    // 复用随 APK 安装的本启动器，调用打包解释器与 bin/python3 相同的入口。
-    if (argc >= 4 && strcmp(argv[2], "--python") == 0) {
-        void *python = dlopen("libpython3.13.so", RTLD_NOW | RTLD_GLOBAL);
-        int (*bytes_main)(int, char **) = python ? dlsym(python, "Py_BytesMain") : NULL;
-        if (!bytes_main) {
-            fprintf(stderr, "agentexec: Python runtime unavailable: %s\n", dlerror());
-            return 127;
-        }
-        return bytes_main(argc - 3, argv + 3);
-    }
     execv(argv[2], &argv[2]);
     fprintf(stderr, "agentexec: execv(%s) failed: %s\n", argv[2], strerror(errno));
     return 127;

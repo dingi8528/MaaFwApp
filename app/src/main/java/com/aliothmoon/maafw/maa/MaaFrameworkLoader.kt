@@ -17,10 +17,8 @@ object MaaFrameworkLoader {
 
     val library: MaaFrameworkLibrary? by lazy {
         runCatching {
-            if (android.os.Process.myUid() < android.os.Process.FIRST_APPLICATION_UID) {
-                System.setProperty("jna.tmpdir", ShellDirs.JNA_TMPDIR)
-            }
-            RemoteBootTrace.mark("MAA_LOAD_BEGIN", "jna.tmpdir=" + System.getProperty("jna.tmpdir"))
+            System.setProperty("jna.tmpdir", ShellDirs.JNA_TMPDIR)
+            RemoteBootTrace.mark("MAA_LOAD_BEGIN", "jna.tmpdir=${ShellDirs.JNA_TMPDIR}")
             Native.load(LIBRARY_NAME, MaaFrameworkLibrary::class.java).also {
                 RemoteBootTrace.mark("MAA_LOAD_OK", it.MaaVersion().orEmpty())
                 Ln.i("MaaFramework loaded: ${it.MaaVersion()}")

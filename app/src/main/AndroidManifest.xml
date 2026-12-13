@@ -19,7 +19,6 @@
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!--
@@ -84,18 +83,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <!-- 单独的授权窗口，关闭后回到游戏，不把应用首页切到游戏上方。 -->
-        <activity
-            android:name=".capture.CaptureConsentActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:taskAffinity="${applicationId}.capture"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-        <service
-            android:name=".capture.CaptureService"
-            android:exported="false"
-            android:foregroundServiceType="mediaProjection" />
 
         <!-- 重启中转：主进程自己拉起的任务会随进程一起被系统移除，交给独立进程杀主进程再拉起 -->
         <activity

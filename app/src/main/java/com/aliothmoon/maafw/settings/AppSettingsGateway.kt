@@ -20,11 +20,6 @@ interface AppSettingsGateway {
     val runMode: StateFlow<RunMode>
     suspend fun setRunMode(mode: RunMode)
 
-    val foregroundUsePrivilege: StateFlow<Boolean>
-    suspend fun setForegroundUsePrivilege(enabled: Boolean)
-    val ordinaryForeground: Boolean
-        get() = runMode.value == RunMode.FOREGROUND && !foregroundUsePrivilege.value
-
     val overlayControlMode: StateFlow<OverlayControlMode>
     suspend fun setOverlayControlMode(mode: OverlayControlMode)
 

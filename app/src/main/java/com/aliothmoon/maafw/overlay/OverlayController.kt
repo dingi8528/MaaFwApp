@@ -16,7 +16,6 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.aliothmoon.maafw.MainActivity
 import com.aliothmoon.maafw.domain.OverlayControlMode
 import com.aliothmoon.maafw.domain.RunMode
-import com.aliothmoon.maafw.i18n.UiText
 import com.aliothmoon.maafw.overlay.border.BorderOverlayManager
 import com.aliothmoon.maafw.runner.RunnerPhase
 import com.aliothmoon.maafw.runner.RunnerPort
@@ -40,7 +39,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -228,16 +226,10 @@ class OverlayController(
                         onLockToggle = { setPanelLocked(it) },
                         onHide = ::onPanelClosed,
                         showLogRequests = overlayLogRequests,
-                        launchMessages = overlayLaunchMessages,
                     )
                 }
             }
         }
-    }
-
-    // A system Toast can end up behind the floating panel on a full-screen game.
-    private val overlayLaunchMessages: Flow<UiText> = sessionViewModel.effects.mapNotNull {
-        if (it is SessionEffect.ShowMessage && it.surface == TaskSurface.Overlay) it.message else null
     }
 
     private val overlayLogRequests: Flow<Unit> = sessionViewModel.effects

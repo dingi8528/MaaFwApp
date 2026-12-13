@@ -1,8 +1,0 @@
-<resources>
-    <string name="ordinary_run_access_required">普通前台需要无障碍服务才能点击和滑动。请在系统“无障碍”中开启本应用的服务，返回游戏后重新开始任务。</string>
-    <string name="ordinary_run_projection_denied">没有取得屏幕画面，无法识别游戏。请返回游戏，重新开始任务，并在系统录屏提示中允许共享整个屏幕。</string>
-    <string name="ordinary_close_unsupported">普通前台无法强制关闭游戏。请在任务列表中取消勾选“关闭游戏”，再点“开始任务”。如需自动关闭，请切换到后台模式并授权 Shizuku 或 Root。</string>
-    <string name="ordinary_packages_missing">当前项目缺少登录渠道的游戏包名，无法确认点击目标。请更新 MaaFGO 后重试。若仍有问题，请导出日志反馈。</string>
-    <string name="shizuku_install_failed">未能打开安装界面。请手动安装并启动 Shizuku，再回到首页“权限管理”点“请求权限”。</string>
-    <string name="shizuku_open_failed">无法打开 Shizuku。请从桌面打开并启动服务，再回到首页“权限管理”点“请求权限”。</string>
-</resources>

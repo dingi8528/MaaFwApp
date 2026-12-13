@@ -19,8 +19,6 @@ struct NativeCapturer {
     AImageReader_ImageListener listener{};
     int width = 0;
     int height = 0;
-    int left = 0;
-    int top = 0;
     uintptr_t generation = 0;
 };
 
@@ -79,7 +77,7 @@ static void onImageAvailable(void *context, AImageReader *reader) {
 
     AHardwareBuffer *hb = nullptr;
     if (AImage_getHardwareBuffer(image, &hb) == AMEDIA_OK && hb) {
-        WriteHardwareBufferToFrame(hb, g_capturer->left, g_capturer->top);
+        WriteHardwareBufferToFrame(hb);
     }
 
     bool handedOver = false;
@@ -131,19 +129,14 @@ static void ReleaseNativeCapturerLocked() {
     EnterReleaseStage(RELEASE_IDLE);
 }
 
-jobject SetupNativeCapturer(JNIEnv *env, int width, int height, int gameWidth, int gameHeight) {
-    if (gameWidth <= 0 || gameHeight <= 0 || gameWidth > width || gameHeight > height) {
-        return nullptr;
-    }
+jobject SetupNativeCapturer(JNIEnv *env, int width, int height) {
     std::lock_guard<std::mutex> lifecycleLock(g_captureLifecycleMutex);
     ReleaseNativeCapturerLocked();
-    InitFrameBuffers(gameWidth, gameHeight);
+    InitFrameBuffers(width, height);
 
     auto *capturer = new NativeCapturer();
     capturer->width = width;
     capturer->height = height;
-    capturer->left = (width - gameWidth) / 2;
-    capturer->top = (height - gameHeight) / 2;
 
     media_status_t status = AImageReader_newWithUsage(
             width, height, AIMAGE_FORMAT_RGBA_8888,

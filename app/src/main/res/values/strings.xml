@@ -41,7 +41,7 @@
 
     <!-- 运行开关 -->
     <string name="runner_start">开始任务</string>
-    <string name="runner_foreground_blocked">前台任务需要从悬浮窗启动。请在首页点“打开操作面板”，手动打开游戏，等横屏稳定后在悬浮窗点“开始任务”。</string>
+    <string name="runner_foreground_blocked">当前是前台模式，请先切换到后台模式</string>
     <string name="runner_foreground_landscape_required">前台模式需要横屏 16:9 游戏画面。请先调整分辨率，手动打开游戏并等待横屏稳定，再从悬浮操作面板开始；也可切换后台模式</string>
     <string name="runner_foreground_capture_changed">前台运行中屏幕尺寸发生变化，任务已停止。请重新打开游戏并保持横屏 16:9，再从悬浮操作面板开始</string>
     <string name="runner_foreground_schedule_blocked">前台模式不会自动启动定时任务；如需到点自动执行，请切换到后台模式</string>
@@ -153,13 +153,6 @@
     <string name="settings_run_mode">运行模式</string>
     <string name="settings_run_mode_background">后台模式</string>
     <string name="settings_run_mode_foreground">前台模式</string>
-    <string name="dialog_use_ordinary_foreground">使用普通前台</string>
-    <string name="foreground_privileged_switch">前台使用 %1$s</string>
-    <string name="ordinary_foreground_hint">普通前台无需 Shizuku。在下方“权限管理”分别开启“无障碍服务”和“悬浮窗”。每次授权后返回首页，两项都显示“已授权”后点“打开操作面板”。手动打开游戏，等横屏稳定后从悬浮窗点“开始任务”，按提示共享整个屏幕。</string>
-    <string name="ordinary_backend_hint">当前使用普通前台，无需以下授权。切换到后台或在首页开启前台特权控制后，才会使用这里选择的服务。</string>
-    <string name="ordinary_permissions_needed">待开启无障碍或悬浮窗</string>
-    <string name="ordinary_landscape_required">未检测到可用的横屏画面。请手动打开游戏，保持全屏横向显示，再从悬浮窗点“开始任务”。</string>
-    <string name="background_shizuku_required">后台模式需要 Shizuku。请确认已安装并启动服务，再到下方“权限管理”点“请求权限”。</string>
     <string name="settings_resource">服务器</string>
     <string name="settings_no_resources">项目未提供可选服务器</string>
     <string name="settings_controller">控制器</string>
@@ -257,7 +250,7 @@
     <string name="notification_run_stopping">正在停止</string>
 
     <!-- 前台模式控制层 -->
-    <string name="accessibility_service_description">普通前台任务通过无障碍服务检查当前应用、点击、滑动、返回和填写文本。屏幕识别另需系统录屏授权。也可同时按音量上下键打开操作面板。</string>
+    <string name="accessibility_service_description">前台模式下同时按音量 + 与音量 − 唤起控制面板；任务要输入中文等文本时，把文字写进目标应用的输入框。只在输入的那一刻查找输入框，不记录也不上传屏幕内容</string>
     <string name="text_input_accessibility_unavailable">要输入的文本含有中文等键盘打不出的字符，需要无障碍服务写入，但服务没有开启：请到系统设置的无障碍页面手动开启本应用的无障碍服务后重试</string>
     <string name="text_input_unsupported_display">Android 11 以下暂时不支持中文文本，请改用前台模式运行</string>
     <string name="text_input_unsupported_display_background_only">Android 11 以下暂时不支持中文文本</string>
@@ -579,15 +572,15 @@
     <string name="home_service_connect">重新加载服务</string>
     <string name="home_service_disconnect">关闭所有服务</string>
     <string name="dialog_shizuku_not_installed_title">未检测到 Shizuku</string>
-    <string name="dialog_shizuku_not_installed_message">运行后台任务或开启“前台使用 Shizuku”需要安装 Shizuku。请点“快捷安装 Shizuku”，安装并启动服务后返回这里授权。普通前台无需安装。</string>
+    <string name="dialog_shizuku_not_installed_message">本应用依赖 Shizuku 服务运行，检测到设备未安装 Shizuku，请先安装。</string>
     <string name="dialog_shizuku_install_confirm">快捷安装 Shizuku</string>
     <string name="dialog_shizuku_switch_to_root">切换至 Root 模式</string>
-    <string name="dialog_shizuku_skip_check">稍后设置</string>
+    <string name="dialog_shizuku_skip_check">跳过检查（不推荐）</string>
     <string name="dialog_shizuku_not_running_title">Shizuku 未启动</string>
-    <string name="dialog_shizuku_not_running_message">运行后台任务或开启“前台使用 Shizuku”需要先启动服务。请点“打开 Shizuku”，启动服务后返回这里授权。普通前台无需此服务。</string>
+    <string name="dialog_shizuku_not_running_message">检测到 Shizuku 已安装但服务未启动，请打开 Shizuku 应用并启动服务。</string>
     <string name="dialog_shizuku_open_app">打开 Shizuku</string>
     <string name="dialog_shizuku_need_auth_title">Shizuku 未授权</string>
-    <string name="dialog_shizuku_need_auth_message">Shizuku 已运行，但本应用尚未获得授权。要运行后台任务或开启“前台使用 Shizuku”，请点“请求权限”并允许。普通前台无需此授权。</string>
+    <string name="dialog_shizuku_need_auth_message">Shizuku 服务正在运行但尚未授权本应用，请完成授权。授权成功前会持续提示。</string>
     <string name="common_later">稍后</string>
 
     <!-- 运行日志 -->
@@ -1085,7 +1078,7 @@
     <string name="search_keywords_backend">启动模式 后端 Shizuku Root 提权 授权</string>
     <string name="search_keywords_resolution">分辨率 尺寸 屏幕 dpi 画面大小</string>
     <string name="search_keywords_about">关于 版本 许可证 仓库 联系</string>
-    <string name="search_keywords_run_mode">运行模式 前台 后台 虚拟屏 无障碍 录屏 Shizuku Root</string>
+    <string name="search_keywords_run_mode">运行模式 前台 后台 虚拟屏</string>
     <string name="search_keywords_overlay">悬浮窗 悬浮球 控制层 无障碍</string>
     <string name="search_keywords_permissions">权限 授权 悬浮窗 电池 白名单 通知 无障碍 存储</string>
     <string name="search_keywords_screen_saver">屏保 黑屏 息屏 熄屏 省电</string>
