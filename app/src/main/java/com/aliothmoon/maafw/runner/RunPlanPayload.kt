@@ -6,6 +6,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
+// 模型随 APK 架构打包。模拟器可能同时报告 ARM 和 x86，不能按设备支持的 ABI 选择。
+internal fun useNcnnForProject(projectName: String?, packageAbi: String): Boolean =
+    packageAbi == "arm64-v8a" && projectName.equals("MaaFgo", ignoreCase = true)
+
 /**
  * RunPlan 过 binder 的线格式
  * 两端在同一个 APK 里，直接复用同一组类；binder 上只传这一个 JSON 串，不做逐字段 parcel
@@ -38,6 +42,8 @@ data class RunPlanPayload(
     val battleTapDuration: BattleTapDuration = BattleTapDuration.DEFAULT,
     /** 同一文件会被多个节点引用。跨进程只带一份，投递当前任务时再展开。 */
     val battlePlans: Map<String, String> = emptyMap(),
+    /** 仅为部署了 NCNN 模型的项目启用。其他项目保留框架默认推理方式。 */
+    val useNcnn: Boolean = false,
 ) {
     val useFocusTap: Boolean get() = focusTap && displayMode == DisplayMode.BACKGROUND
 
@@ -89,6 +95,8 @@ object PrepareFailureCode {
     const val DISPLAY_NOT_STARTED = "display-not-started"
     const val RESOURCE_CREATE = "resource-create"
     const val RESOURCE_LOAD = "resource-load"
+    const val OCR_MODEL = "ocr-model"
+    const val OCR_BACKEND = "ocr-backend"
     const val CONTROLLER_CREATE = "controller-create"
     const val CONTROLLER_CONNECT = "controller-connect"
     const val TASKER_CREATE = "tasker-create"

@@ -522,6 +522,8 @@
     <string name="msg_prepare_capture_not_started">Main display capture not started</string>
     <string name="msg_prepare_display_not_started">Virtual display not started</string>
     <string name="msg_prepare_resource">Failed to load resources</string>
+    <string name="msg_prepare_ocr_model">The text recognition model is missing or unreadable. Reinstall the complete MaaFGO Android package and retry the task.</string>
+    <string name="msg_prepare_ocr_backend">The task could not start because the text recognition engine failed to initialize. Use “Export logs” and send the logs to the developers.</string>
     <string name="msg_prepare_controller">Controller connection failed</string>
     <string name="msg_prepare_tasker">Failed to initialize the task executor</string>
     <string name="msg_prepare_agent_sinks">Failed to register agent events</string>

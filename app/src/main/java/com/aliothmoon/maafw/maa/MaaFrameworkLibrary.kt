@@ -22,6 +22,9 @@ interface MaaFrameworkLibrary : Library {
 
     fun MaaResourceCreate(): Pointer?
 
+    // 仅用于 int32 资源选项。JNA 用单元素 IntArray 传递原生 int32_t*。
+    fun MaaResourceSetOption(res: Pointer?, key: Int, value: IntArray, valSize: Long): Byte
+
     fun MaaResourceDestroy(res: Pointer?)
 
     fun MaaResourceAddSink(res: Pointer?, sink: MaaEventCallback?, transArg: Pointer?): Long
@@ -133,6 +136,14 @@ object MaaGlobalOption {
     const val STDOUT_LEVEL = 4
     const val DEBUG_MODE = 6
     const val SAVE_ON_ERROR = 7
+}
+
+/** MaaDef.h 中的 MaaResOptionEnum 和对应 int32 取值。 */
+object MaaResOption {
+    const val INFERENCE_DEVICE = 1
+    const val INFERENCE_EXECUTION_PROVIDER = 2
+    const val DEVICE_CPU = -2
+    const val PROVIDER_NCNN = 6
 }
 
 /** `MaaLoggingLevelEnum` */

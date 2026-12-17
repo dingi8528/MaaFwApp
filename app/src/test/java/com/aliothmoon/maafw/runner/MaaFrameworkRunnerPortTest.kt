@@ -1,5 +1,7 @@
 package com.aliothmoon.maafw.runner
 
+import com.aliothmoon.maafw.BuildConfig
+
 import com.aliothmoon.maafw.domain.BattleTapDuration
 import com.aliothmoon.maafw.i18n.isResource
 import com.aliothmoon.maafw.domain.RemoteBackend
@@ -288,6 +290,23 @@ class MaaFrameworkRunnerPortTest {
         assertEquals(null, service.lastRunPlanJson)
     }
 
+    @Test
+    fun `only arm64 MaaFgo packages deploy NCNN models`() {
+        assertTrue(useNcnnForProject("MaaFGO", "arm64-v8a"))
+        assertFalse(useNcnnForProject("MaaFgo", "x86_64"))
+        assertFalse(useNcnnForProject("Other", "arm64-v8a"))
+    }
+
+    @Test
+    fun `MaaFgo selects OCR by package ABI independent of application id`() = runTest(dispatcher) {
+        val service = FakePrivilegedService()
+        val (runner, _) = port(this, service)
+        assertEquals(RunnerCommandResult.Accepted, runner.start(plan().copy(projectName = "MaaFgo"), "e1"))
+        advanceUntilIdle()
+        val payload = runPlanWireJson.decodeFromString<RunPlanPayload>(service.lastRunPlanJson!!)
+        assertEquals(BuildConfig.MAFW_PACKAGE_ABI == "arm64-v8a", payload.useNcnn)
+    }
+
     /** 对齐 MaaPiCli：先 resource.path，再 controller.attach_resource_path */
     @Test
     fun `controller attach resource paths are loaded after resource paths`() = runTest(dispatcher) {
@@ -301,6 +320,7 @@ class MaaFrameworkRunnerPortTest {
         advanceUntilIdle()
 
         val payload = runPlanWireJson.decodeFromString(RunPlanPayload.serializer(), service.lastRunPlanJson!!)
+        assertFalse(payload.useNcnn)
         val piRoot = File(temp.root, "pi")
         assertEquals(
             listOf(File(piRoot, "./base").absolutePath, File(piRoot, "resource_adb").absolutePath),

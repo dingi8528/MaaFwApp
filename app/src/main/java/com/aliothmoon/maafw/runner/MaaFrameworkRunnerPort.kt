@@ -1,6 +1,7 @@
 package com.aliothmoon.maafw.runner
 
 import android.os.Process
+import com.aliothmoon.maafw.BuildConfig
 import com.aliothmoon.maafw.R
 import com.aliothmoon.maafw.IMaaRunnerCallback
 import com.aliothmoon.maafw.ITextInputSink
@@ -454,6 +455,7 @@ class MaaFrameworkRunnerPort(
         }
         val payload = RunPlanPayload(
             battlePlans = battlePlans,
+            useNcnn = useNcnnForProject(plan.projectName, BuildConfig.MAFW_PACKAGE_ABI),
             resourcePaths = plan.resourceBundlePaths().map { File(piRoot, it).absolutePath },
             screenWidth = width,
             screenHeight = height,

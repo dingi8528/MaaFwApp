@@ -514,6 +514,8 @@
     <string name="msg_prepare_capture_not_started">主屏采集未启动</string>
     <string name="msg_prepare_display_not_started">虚拟屏未启动</string>
     <string name="msg_prepare_resource">资源加载失败</string>
+    <string name="msg_prepare_ocr_model">文字识别模型缺失或无法读取，任务无法启动。请重新安装完整的 MaaFGO 安卓包后重试。</string>
+    <string name="msg_prepare_ocr_backend">无法启用文字识别引擎，任务无法启动。请使用“导出日志”并将日志反馈给开发者。</string>
     <string name="msg_prepare_controller">控制器连接失败</string>
     <string name="msg_prepare_tasker">任务执行器初始化失败</string>
     <string name="msg_prepare_agent_sinks">Agent 事件登记失败</string>

@@ -12,6 +12,7 @@ import com.aliothmoon.maafw.maa.MaaFrameworkLibrary
 import com.aliothmoon.maafw.maa.MaaFrameworkLoader
 import com.aliothmoon.maafw.maa.MaaGlobalOption
 import com.aliothmoon.maafw.maa.MaaLoggingLevel
+import com.aliothmoon.maafw.maa.MaaResOption
 import com.aliothmoon.maafw.maa.MaaStatus
 import com.aliothmoon.maafw.remote.internal.PrimaryDisplayManager
 import com.aliothmoon.maafw.remote.internal.PrimaryInputGuard
@@ -66,8 +67,9 @@ class MaaRunner(
     private var controller: Pointer? = null
     private var tasker: Pointer? = null
 
-    /** 已构建的 resource 对应的路径；变了就重建 */
+    /** 首个 bundle 加载后不可再切换 NCNN，复用时同时检查路径与推理方式。 */
     private var loadedResourcePaths: List<String> = emptyList()
+    private var loadedNcnn = false
 
     /**
      * 已建 controller 的显示器与触摸尺寸；任何一项变了都必须重建
@@ -412,25 +414,56 @@ class MaaRunner(
             return PrepareFailure.of(PrepareFailureCode.BRIDGE_NOT_LOADED, "libbridge.so not loaded, cannot create the native controller")
         }
 
-        if (resource == null || loadedResourcePaths != payload.resourcePaths) {
-            releaseResource(lib)
-            val res = lib.MaaResourceCreate()
-                ?: return PrepareFailure.of(PrepareFailureCode.RESOURCE_CREATE, "MaaResourceCreate failed")
+        prepareResource(lib, payload)?.let { return it }
+        prepareAgents(lib, payload)?.let { return it }
+
+        return prepareController(lib, target)
+    }
+
+    private fun prepareResource(lib: MaaFrameworkLibrary, payload: RunPlanPayload): PrepareFailure? {
+        if (resource != null && loadedResourcePaths == payload.resourcePaths && loadedNcnn == payload.useNcnn) return null
+        releaseResource(lib)
+        val res = lib.MaaResourceCreate()
+            ?: return PrepareFailure.of(PrepareFailureCode.RESOURCE_CREATE, "MaaResourceCreate failed")
+        try {
+            if (payload.useNcnn) {
+                configureNcnn(lib, res, payload.resourcePaths)?.let { return it }
+            }
             lib.MaaResourceAddSink(res, eventSink, null)
             payload.resourcePaths.forEach { path ->
                 val id = lib.MaaResourcePostBundle(res, path)
                 if (id == INVALID_ID || lib.MaaResourceWait(res, id) != MaaStatus.SUCCEEDED) {
-                    lib.MaaResourceDestroy(res)
                     return PrepareFailure.of(PrepareFailureCode.RESOURCE_LOAD, "resource load failed: $path")
                 }
             }
             resource = res
             loadedResourcePaths = payload.resourcePaths
+            loadedNcnn = payload.useNcnn
+            if (loadedNcnn) Ln.i("MaaRunner: resource bundles loaded with NCNN CPU")
+            return null
+        } finally {
+            if (resource == null) lib.MaaResourceDestroy(res)
         }
+    }
 
-        prepareAgents(lib, payload)?.let { return it }
-
-        return prepareController(lib, target)
+    private fun configureNcnn(lib: MaaFrameworkLibrary, res: Pointer, paths: List<String>): PrepareFailure? {
+        // MaaFGO 国、日服均以 base 为首个资源包。框架首次 OCR 才读模型，缺文件时不会回退。
+        val base = paths.firstOrNull() ?: return PrepareFailure.of(PrepareFailureCode.OCR_MODEL, "no base bundle")
+        val ocr = File(base, "model/ocr")
+        for (name in listOf("det.ncnn.param", "det.ncnn.bin", "rec.ncnn.param", "rec.ncnn.bin", "keys.txt")) {
+            val file = File(ocr, name)
+            if (!file.isFile || !file.canRead() || file.length() == 0L) {
+                return PrepareFailure.of(PrepareFailureCode.OCR_MODEL, "missing or unreadable NCNN model file: $file")
+            }
+        }
+        fun set(key: Int, value: Int) =
+            lib.MaaResourceSetOption(res, key, intArrayOf(value), Int.SIZE_BYTES.toLong()).toInt() != 0
+        if (!set(MaaResOption.INFERENCE_DEVICE, MaaResOption.DEVICE_CPU) ||
+            !set(MaaResOption.INFERENCE_EXECUTION_PROVIDER, MaaResOption.PROVIDER_NCNN)
+        ) {
+            return PrepareFailure.of(PrepareFailureCode.OCR_BACKEND, "MaaResourceSetOption rejected NCNN CPU")
+        }
+        return null
     }
 
     private fun prepareController(lib: MaaFrameworkLibrary, target: ControllerTarget): PrepareFailure? {
@@ -805,6 +838,7 @@ class MaaRunner(
         resource?.let(lib::MaaResourceDestroy)
         resource = null
         loadedResourcePaths = emptyList()
+        loadedNcnn = false
     }
 
     private inline fun notify(block: IMaaRunnerCallback.() -> Unit) {

@@ -11,6 +11,8 @@ class PrepareFailureMessagesTest {
     @Test
     fun `known codes map to localized text`() {
         assertEquals(uiTextOf(R.string.msg_prepare_resource), prepareFailureText(PrepareFailureCode.RESOURCE_LOAD))
+        assertEquals(uiTextOf(R.string.msg_prepare_ocr_model), prepareFailureText(PrepareFailureCode.OCR_MODEL))
+        assertEquals(uiTextOf(R.string.msg_prepare_ocr_backend), prepareFailureText(PrepareFailureCode.OCR_BACKEND))
         assertEquals(uiTextOf(R.string.msg_prepare_tasker), prepareFailureText(PrepareFailureCode.TASKER_BIND))
     }
 

@@ -34,13 +34,19 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
 
 /** Drives the runner's real handle preparation without loading Android native libraries. */
 class MaaRunnerControllerTargetTest {
+    @get:Rule
+    val temp = TemporaryFolder()
+
     private lateinit var runner: MaaRunner
     private val lib = mockk<MaaFrameworkLibrary>(relaxed = true)
     private val agentLib = mockk<MaaAgentClientLibrary>(relaxed = true)
@@ -83,6 +89,60 @@ class MaaRunnerControllerTargetTest {
         PrimaryInputGuard.clear()
         (field(runner, "primaryInputStopper") as ExecutorService).shutdownNow()
         unmockkAll()
+    }
+
+    @Test
+    fun `NCNN CPU is selected before loading either bundle and only on a new MaaFGO resource`() {
+        val plan = ncnnPlan()
+        every { lib.MaaResourceSetOption(any(), any(), any(), any()) } returns 1
+        assertNull(invoke("prepareResource", lib, plan))
+        assertNull(invoke("prepareResource", lib, plan.copy(displayMode = DisplayMode.BACKGROUND)))
+        verifyOrder {
+            lib.MaaResourceSetOption(resource, 1, intArrayOf(-2), 4L)
+            lib.MaaResourceSetOption(resource, 2, intArrayOf(6), 4L)
+            lib.MaaResourcePostBundle(resource, plan.resourcePaths.first())
+            lib.MaaResourcePostBundle(resource, plan.resourcePaths.last())
+        }
+        verify(exactly = 1) { lib.MaaResourceCreate() }
+
+        assertNull(invoke("prepareResource", lib, plan.copy(useNcnn = false)))
+        verify(exactly = 2) { lib.MaaResourceCreate() }
+        verify(exactly = 2) { lib.MaaResourceSetOption(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `unsupported NCNN releases the resource without starting a default backend`() {
+        val plan = ncnnPlan()
+        every { lib.MaaResourceSetOption(any(), 1, any(), any()) } returns 1
+        every { lib.MaaResourceSetOption(any(), 2, any(), any()) } returns 0
+        val failure = invoke("prepareResource", lib, plan)!!
+        assertEquals(PrepareFailureCode.OCR_BACKEND, field(failure, "reason"))
+        assertNull(field(runner, "resource"))
+        verify(exactly = 1) { lib.MaaResourceDestroy(resource) }
+        verify(exactly = 0) { lib.MaaResourcePostBundle(any(), any()) }
+    }
+
+    @Test
+    fun `empty NCNN recognizer fails before the first recognition`() {
+        val plan = ncnnPlan()
+        File(plan.resourcePaths.first(), "model/ocr/rec.ncnn.bin").writeText("")
+        val failure = invoke("prepareResource", lib, plan)!!
+        assertEquals(PrepareFailureCode.OCR_MODEL, field(failure, "reason"))
+        verify(exactly = 1) { lib.MaaResourceDestroy(resource) }
+        verify(exactly = 0) { lib.MaaResourcePostBundle(any(), any()) }
+    }
+
+    private fun ncnnPlan(): RunPlanPayload {
+        setField(runner, "resource", null)
+        every { lib.MaaResourceCreate() } returns resource
+        every { lib.MaaResourcePostBundle(any(), any()) } returns 1L
+        every { lib.MaaResourceWait(any(), any()) } returns MaaStatus.SUCCEEDED
+        val ocr = temp.newFolder("base", "model", "ocr")
+        for (file in listOf("det.ncnn.param", "det.ncnn.bin", "rec.ncnn.param", "rec.ncnn.bin", "keys.txt")) {
+            File(ocr, file).writeText("test")
+        }
+        val paths = listOf(File(temp.root, "base").absolutePath, temp.newFolder("cn").absolutePath)
+        return payload().copy(resourcePaths = paths, useNcnn = true)
     }
 
     @Test
