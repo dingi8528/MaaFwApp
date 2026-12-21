@@ -81,18 +81,37 @@ object AppWatchdog {
     private var diedNotified = false
     private var deadPolls = 0
 
+    @Volatile
+    var previewTargetPackage: String? = null
+        private set
+
+    /** Idle preview owns only the close/mute target. No task watchdog is started. */
+    @Synchronized
+    fun rememberPreviewTarget(packageName: String?) {
+        if (packageName != null || cleanupTargetPackage == previewTargetPackage) cleanupTargetPackage = packageName
+        previewTargetPackage = packageName
+    }
+
     /** Run setup happens before runner.start(), whose worker can already call DriverClass. */
     @Synchronized
-    fun prepareRun(displayId: Int) {
+    fun prepareRun(displayId: Int, verifiedTop: String? = null) {
         stopWatching()
         cleanupTargetPackage = null
         watchedDisplayId = displayId.takeIf { it > 0 } ?: DefaultDisplayConfig.DISPLAY_NONE
+        // A screenshot task may finish before the first watchdog poll. Carry over only a
+        // manually opened client still confirmed on this display, never a prior task target.
+        if (displayId > 0 && verifiedTop != null && verifiedTop == previewTargetPackage) {
+            registerTarget(verifiedTop, displayId)
+        } else {
+            previewTargetPackage = null
+        }
     }
 
     @JvmStatic
     @Synchronized
     fun registerTarget(packageName: String, displayId: Int): TargetToken? {
         if (displayId != watchedDisplayId || displayId <= 0 || packageName.isBlank()) return null
+        if (previewTargetPackage != packageName) previewTargetPackage = null
         if (targetPackage != packageName) resetTargetState()
         explicitTarget = true
         targetPackage = packageName

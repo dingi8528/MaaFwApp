@@ -180,6 +180,8 @@ interface RemoteService {
     byte[] captureFrameJpeg(int quality) = 93;
     boolean setGameMuted(boolean muted) = 94;
     boolean isGameMuted() = 95;
+    /** Open only the chosen launcher activity, without submitting a task. */
+    int openBackgroundGame(String component, int width, int height, int dpi) = 96;
 
     /** 后台虚拟屏上的目标游戏帧率；未监控返回 -1 */
     float getGameFps() = 76;

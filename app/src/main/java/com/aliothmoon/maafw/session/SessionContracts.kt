@@ -13,6 +13,10 @@ import com.aliothmoon.maafw.domain.RemoteBackend
 import com.aliothmoon.maafw.domain.OverlayControlMode
 import com.aliothmoon.maafw.domain.ProjectMetadata
 import com.aliothmoon.maafw.domain.RunConfigurationId
+import com.aliothmoon.maafw.domain.BackgroundGame
+import com.aliothmoon.maafw.domain.OptionDefinition
+import com.aliothmoon.maafw.domain.backgroundGames
+import com.aliothmoon.maafw.domain.preferredGame
 import com.aliothmoon.maafw.domain.RunMode
 import com.aliothmoon.maafw.privileged.WatchdogState
 import com.aliothmoon.maafw.domain.TaskCatalogGroup
@@ -69,6 +73,7 @@ data class SessionUiState(
     val saveOnError: Boolean = true,
     val runMode: RunMode = RunMode.BACKGROUND,
     val overlayControlMode: OverlayControlMode = OverlayControlMode.FLOAT_BALL,
+    val openingGame: Boolean = false,
     val gameMuted: Boolean = false,
     val screenSaverEnabled: Boolean = false,
     /** 全局的跑完关目标应用；与 ScheduleStrategy 上的同名选项并存，本项优先 */
@@ -136,16 +141,28 @@ data class SessionUiState(
             else -> ServiceStatus(uiTextOf(R.string.home_status_ready), StatusTone.Primary)
         }
 
-    /** 唯一锁定规则：RunnerPhase.isBusy */
     val configurationLocked: Boolean
-        get() = runner.phase.isBusy
+        get() = runner.phase.isBusy || openingGame
+
+    val backgroundGames: List<BackgroundGame>
+        get() = (projectState as? ProjectState.Ready)?.definition
+            ?.backgroundGames(environment?.resource?.name).orEmpty()
+
+    fun preferredBackgroundGame(games: List<BackgroundGame>): BackgroundGame? {
+        val option = (projectState as? ProjectState.Ready)?.definition?.options?.get("包名")
+            as? OptionDefinition.Choice
+        val logins = activeConfiguration?.tasks.orEmpty().filter { it.taskName == "登录" && !it.skipped }
+        val login = logins.firstOrNull { it.enabled } ?: logins.firstOrNull()
+        val selected = login?.options?.firstOrNull { it.name == "包名" }?.activeCases?.singleOrNull()?.name
+        return games.preferredGame(selected, option?.effectiveDefaultCase)
+    }
 
     /** 项目加载诊断 + 会话解析诊断合流 */
     val visibleDiagnostics: List<Diagnostic>
         get() = (projectState as? ProjectState.Ready)?.diagnostics.orEmpty() + sessionDiagnostics
 
     val canStart: Boolean
-        get() = runner.phase == RunnerPhase.Idle && activeConfiguration != null
+        get() = !openingGame && runner.phase == RunnerPhase.Idle && activeConfiguration != null
 }
 
 /**
@@ -305,6 +322,7 @@ sealed interface SessionIntent {
     data object ShowScreenSaver : SessionIntent
     data object PowerOffPanel : SessionIntent
     data object ToggleGameMute : SessionIntent
+    data class OpenBackgroundGame(val game: BackgroundGame) : SessionIntent
 
     /** 存一张虚拟屏当前画面到 log/manual/，随日志导出带走 */
     data object CaptureVirtualDisplay : SessionIntent

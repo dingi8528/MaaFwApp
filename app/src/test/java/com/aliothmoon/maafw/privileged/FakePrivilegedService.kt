@@ -186,6 +186,7 @@ open class FakePrivilegedService : RemoteService {
     override fun captureFrameJpeg(quality: Int): ByteArray? = frameJpeg
 
     override fun setGameMuted(muted: Boolean): Boolean = false
+    override fun openBackgroundGame(component: String, width: Int, height: Int, dpi: Int): Int = 0
     override fun isGameMuted(): Boolean = false
 
     override fun setDisplayPowerSync(on: Boolean): Boolean {

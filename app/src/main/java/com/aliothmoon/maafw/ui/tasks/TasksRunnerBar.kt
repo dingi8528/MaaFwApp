@@ -33,6 +33,11 @@ import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material3.RadioButton
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import com.aliothmoon.maafw.domain.BackgroundGame
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -115,7 +120,7 @@ internal fun RunnerToggleButton(
                 },
                 modifier = toggleModifier,
             ) {
-                Text(stringResource(R.string.runner_start))
+                Text(stringResource(if (state.openingGame) R.string.game_opening else R.string.runner_start))
             }
         }
         // 展开时描边与文字一起转 primary，让按钮自己表示面板的开合
@@ -159,6 +164,18 @@ internal fun TasksQuickOptionsPanel(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val chooseGame = remember { mutableStateOf(false) }
+    if (chooseGame.value && state.runMode == RunMode.BACKGROUND) {
+        BackgroundGameDialog(
+            state = state,
+            onDismiss = { chooseGame.value = false },
+            onOpen = { game ->
+                chooseGame.value = false
+                onDismiss()
+                onIntent(SessionIntent.OpenBackgroundGame(game))
+            },
+        )
+    }
     val confirmPower = remember { mutableStateOf(false) }
     if (confirmPower.value) {
         AlertDialog(
@@ -207,6 +224,16 @@ internal fun TasksQuickOptionsPanel(
                     verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm),
                 ) {
                     GroupLabel(stringResource(R.string.quick_actions_title))
+                    if (state.runMode == RunMode.BACKGROUND) {
+                        ActionTile(
+                            icon = Icons.Outlined.SportsEsports,
+                            label = stringResource(if (state.openingGame) R.string.game_opening else R.string.game_open),
+                            accent = MaterialTheme.colorScheme.primary,
+                            enabled = !state.configurationLocked,
+                            onClick = { chooseGame.value = true },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     // 运行日志不在这儿：入口已经在配置行右侧，同一个动作不留两处
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -228,6 +255,7 @@ internal fun TasksQuickOptionsPanel(
                                 ActionTile(
                                     icon = Icons.AutoMirrored.Outlined.ExitToApp,
                                     label = stringResource(R.string.quick_action_close_app),
+                                    enabled = !state.openingGame,
                                     accent = MaterialTheme.colorScheme.error,
                                     onClick = {
                                         onDismiss()
@@ -330,6 +358,51 @@ internal fun TasksQuickOptionsPanel(
             }
         }
     }
+}
+
+@Composable
+private fun BackgroundGameDialog(
+    state: SessionUiState,
+    onDismiss: () -> Unit,
+    onOpen: (BackgroundGame) -> Unit,
+) {
+    val games = state.backgroundGames
+    val selected = remember(games, state.activeConfiguration) {
+        mutableStateOf(state.preferredBackgroundGame(games))
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.game_open)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm)) {
+                Text(stringResource(if (games.isEmpty()) R.string.game_open_changed else R.string.game_open_hint))
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    for (game in games) {
+                        val checked = selected.value == game
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .selectable(checked, role = Role.RadioButton) { selected.value = game }
+                                .padding(vertical = MaaDesignTokens.Spacing.sm),
+                            horizontalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = checked, onClick = null)
+                            Text(game.label)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = selected.value != null && !state.configurationLocked,
+                onClick = { selected.value?.let(onOpen) },
+            ) { Text(stringResource(R.string.game_open_confirm)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.dialog_cancel)) }
+        },
+    )
 }
 
 @Composable

@@ -19,6 +19,10 @@ import com.aliothmoon.maafw.domain.renameTask
 import com.aliothmoon.maafw.domain.RunConfiguration
 import com.aliothmoon.maafw.domain.OverlayControlMode
 import com.aliothmoon.maafw.domain.RunConfigurationId
+import com.aliothmoon.maafw.domain.BackgroundGame
+import com.aliothmoon.maafw.domain.BackgroundLaunch
+import com.aliothmoon.maafw.privileged.RemoteAccessException
+import com.aliothmoon.maafw.privileged.START_DISPLAY_TIMEOUT_MS
 import com.aliothmoon.maafw.domain.RunMode
 import com.aliothmoon.maafw.domain.UserConfiguration
 import com.aliothmoon.maafw.domain.duplicate
@@ -204,6 +208,7 @@ class SessionViewModel(
     /** 失效的 resource 选择写回 null 后 Resolver 不再报，这条提示只留在本进程里，重开即丢 */
     private val staleResourceNotice = MutableStateFlow<Diagnostic?>(null)
 
+    private val openingGame = MutableStateFlow(false)
     private val gameMuted = MutableStateFlow(false)
     private var muteJob: Job? = null
 
@@ -216,6 +221,7 @@ class SessionViewModel(
     ) { project, config, runner, privileged, settings ->
         buildUiState(project, config, runner, privileged, settings)
     }.flowOn(MaaDispatchers.Default) // resolve 属重计算，不占用主线程
+        .combine(openingGame) { base, opening -> base.copy(openingGame = opening) }
         .combine(gameMuted) { base, muted -> base.copy(gameMuted = muted) }
         .combine(permissionGateway.watchdogState) { base, wd -> base.copy(watchdogState = wd) }
         .combine(piInstall.state) { base, install -> base.copy(piInstallState = install) }
@@ -645,6 +651,7 @@ class SessionViewModel(
             SessionIntent.ResetForegroundResolution -> resetForegroundResolution()
             SessionIntent.ShowScreenSaver -> emitEffect(SessionEffect.ShowScreenSaver)
             SessionIntent.PowerOffPanel -> emitEffect(SessionEffect.PowerOffPanel)
+            is SessionIntent.OpenBackgroundGame -> openBackgroundGame(intent.game)
             SessionIntent.ToggleGameMute -> toggleGameMute()
             SessionIntent.CaptureVirtualDisplay -> captureVirtualDisplay()
             SessionIntent.CloseTargetApp ->
@@ -715,8 +722,56 @@ class SessionViewModel(
      */
     /** 收尾卡住时要等到判卡（15s 起），不能占着 intent 循环；连点只跑一次 */
     private fun launchCloseTargetApp() {
-        if (closeTargetJob?.isActive == true) return
+        if (openingGame.value || closeTargetJob?.isActive == true) return
         closeTargetJob = viewModelScope.launch { closeTargetApp() }
+    }
+
+    private fun openBackgroundGame(game: BackgroundGame) {
+        if (openingGame.value) return
+        if (locked() || startJob?.isActive == true || closeTargetJob?.isActive == true) {
+            emitEffect(SessionEffect.ShowMessage(uiTextOf(R.string.game_open_busy)))
+            return
+        }
+        if (appSettings.runMode.value != RunMode.BACKGROUND || game !in uiState.value.backgroundGames) {
+            emitEffect(SessionEffect.ShowMessage(uiTextOf(R.string.game_open_changed)))
+            return
+        }
+        openingGame.value = true
+        viewModelScope.launch {
+            try {
+                val code = servicePort.useService { service ->
+                    val preset = appSettings.resolutionPreset.value
+                    if (locked() || appSettings.runMode.value != RunMode.BACKGROUND ||
+                        game !in uiState.value.backgroundGames
+                    ) return@useService BackgroundLaunch.BUSY.code
+                    servicePort.callOrRestart(service, "openBackgroundGame", START_DISPLAY_TIMEOUT_MS) {
+                        it.openBackgroundGame(game.component, preset.resolution.width, preset.resolution.height, preset.dpi)
+                    }
+                }
+                val message = when (BackgroundLaunch.entries.firstOrNull { it.code == code }) {
+                    BackgroundLaunch.OPENED -> R.string.game_open_success
+                    BackgroundLaunch.ALREADY_OPEN -> R.string.game_open_existing
+                    BackgroundLaunch.BUSY -> R.string.game_open_busy
+                    BackgroundLaunch.OTHER_DISPLAY -> R.string.game_open_elsewhere
+                    BackgroundLaunch.OCCUPIED -> R.string.game_open_occupied
+                    BackgroundLaunch.MISSING -> R.string.game_open_missing
+                    BackgroundLaunch.DISPLAY_FAILED -> R.string.game_open_display_failed
+                    BackgroundLaunch.UNKNOWN_LOCATION -> R.string.game_open_unknown
+                    BackgroundLaunch.NOT_CONFIRMED -> R.string.game_open_not_confirmed
+                    else -> R.string.game_open_failed
+                }
+                emitEffect(SessionEffect.ShowMessage(uiTextOf(message, game.label)))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: RemoteAccessException) {
+                emitEffect(SessionEffect.ShowMessage(remoteAccessMessage(e.backend, e.failure)))
+            } catch (e: Exception) {
+                Timber.w(e, "openBackgroundGame failed")
+                emitEffect(SessionEffect.ShowMessage(uiTextOf(R.string.game_open_service_failed)))
+            } finally {
+                openingGame.value = false
+            }
+        }
     }
 
     private fun toggleGameMute() {
@@ -780,7 +835,7 @@ class SessionViewModel(
     /** Screen 禁用之外的第二层写锁：写入前再读 RunnerState */
     private suspend fun guarded(block: suspend () -> Unit) {
         // 起跑在循环外：检查与挂载那段 phase 还没 busy，计划却已按当时的配置冻好，这时写进去界面就和在跑的对不上
-        if (locked() || startJob?.isActive == true) {
+        if (openingGame.value || locked() || startJob?.isActive == true) {
             emitEffect(SessionEffect.ShowMessage(uiTextOf(R.string.msg_locked_while_running)))
             return
         }
@@ -914,7 +969,7 @@ class SessionViewModel(
      * 连点只受理一次，并发起跑本来也会被 RunLauncher 的闸门挡下
      */
     private fun launchStart(intent: SessionIntent.Start) {
-        if (startJob?.isActive == true) return
+        if (openingGame.value || startJob?.isActive == true) return
         startJob = viewModelScope.launch { start(intent.surface, intent.acknowledged, intent.startFromInstanceId) }
     }
 

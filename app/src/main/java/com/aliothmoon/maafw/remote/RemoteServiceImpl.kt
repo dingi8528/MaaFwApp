@@ -12,6 +12,9 @@ import com.aliothmoon.maafw.constant.AppFiles
 import com.aliothmoon.maafw.constant.DefaultDisplayConfig
 import com.aliothmoon.maafw.constant.DisplayMode
 import com.aliothmoon.maafw.maa.MaaFrameworkLoader
+import com.aliothmoon.maafw.domain.BackgroundGame
+import com.aliothmoon.maafw.domain.BackgroundLaunch
+import com.aliothmoon.maafw.remote.internal.RemoteUtils
 import com.aliothmoon.maafw.remote.internal.ActivityUtils
 import com.aliothmoon.maafw.remote.internal.DisplayLifecycle
 import com.aliothmoon.maafw.remote.internal.AppWatchdog
@@ -188,6 +191,64 @@ class RemoteServiceImpl : RemoteService.Stub() {
         return XmsfFirewall.setNetworkingEnabled(packageName, enabled)
     }
 
+    // Serialize with startRun and display changes. Never evict another display's session.
+    @Synchronized
+    override fun openBackgroundGame(component: String, width: Int, height: Int, dpi: Int): Int =
+        synchronized(DisplayLifecycle.lock) {
+            openGame(component, width, height, dpi).code
+        }
+
+    private fun openGame(component: String, width: Int, height: Int, dpi: Int): BackgroundLaunch {
+        if (isTaskKeepAlive() || destroyed.get()) return BackgroundLaunch.BUSY
+        if (!BackgroundGame.valid(component)) return BackgroundLaunch.LAUNCH_FAILED
+        val pkg = ActivityUtils.packageNameOf(component)
+        if (RemoteUtils.getAppUid(pkg) < Process.FIRST_APPLICATION_UID) return BackgroundLaunch.MISSING
+        val current = backgroundDisplayId()
+        val location = ActivityUtils.getAppDisplayId(pkg) ?: return BackgroundLaunch.UNKNOWN_LOCATION
+        if (location != ActivityUtils.DISPLAY_NO_TASK && location != current) return BackgroundLaunch.OTHER_DISPLAY
+        if (current != null) {
+            val cfg = VirtualDisplayManager.getConfig()
+            if (cfg.width != width || cfg.height != height || cfg.dpi != dpi) return BackgroundLaunch.OCCUPIED
+            when (val occupancy = ActivityUtils.probeDisplay(current)) {
+                is ActivityUtils.DisplayOccupancy.Occupied -> {
+                    if (occupancy.topPackage != pkg || location != current) return BackgroundLaunch.OCCUPIED
+                    if (!PowerController.ensureDisplayAwake(current)) return BackgroundLaunch.DISPLAY_FAILED
+                    AppWatchdog.rememberPreviewTarget(pkg)
+                    return BackgroundLaunch.ALREADY_OPEN
+                }
+                ActivityUtils.DisplayOccupancy.Unknown -> return BackgroundLaunch.UNKNOWN_LOCATION
+                ActivityUtils.DisplayOccupancy.Empty -> Unit
+            }
+        }
+        if (!setVirtualDisplayMode(DisplayMode.BACKGROUND)) return BackgroundLaunch.DISPLAY_FAILED
+        setVirtualDisplayResolution(width, height, dpi)
+        val id = startBackgroundDisplay()
+        if (id <= 0) return BackgroundLaunch.DISPLAY_FAILED
+        var launched = false
+        try {
+            if (!ActivityUtils.startApp(component, id, forceStop = false)) return BackgroundLaunch.LAUNCH_FAILED
+            val deadline = android.os.SystemClock.elapsedRealtime() + 8_000
+            while (!destroyed.get() && android.os.SystemClock.elapsedRealtime() < deadline) {
+                when (ActivityUtils.getAppDisplayId(pkg)) {
+                    id -> {
+                        launched = true
+                        AppWatchdog.rememberPreviewTarget(pkg)
+                        ActivityUtils.excludeFromRecents(pkg, id)
+                        GameFpsMonitor.ensureStarted(pkg)
+                        return BackgroundLaunch.OPENED
+                    }
+                    null, ActivityUtils.DISPLAY_NO_TASK -> android.os.SystemClock.sleep(200)
+                    else -> return BackgroundLaunch.OTHER_DISPLAY
+                }
+            }
+            return BackgroundLaunch.NOT_CONFIRMED
+        } finally {
+            if (!launched && current == null && ActivityUtils.probeDisplay(id) == ActivityUtils.DisplayOccupancy.Empty) {
+                stopBackgroundDisplay()
+            }
+        }
+    }
+
     override fun isGameMuted(): Boolean = gameAudio.muted()
 
     override fun setGameMuted(muted: Boolean): Boolean = synchronized(DisplayLifecycle.lock) {
@@ -204,7 +265,12 @@ class RemoteServiceImpl : RemoteService.Stub() {
             Ln.i("$TAG: stopTargetApp skipped, watchdog never acquired a target")
             return false
         }
-        return ActivityUtils.forceStop(target, VirtualDisplayManager.getDisplayId()).also { stopped ->
+        val id = VirtualDisplayManager.getDisplayId()
+        if (target == AppWatchdog.previewTargetPackage && (id <= 0 || ActivityUtils.getAppDisplayId(target) != id)) {
+            Ln.w("$TAG: manual launch target no longer confirmed on display $id")
+            return false
+        }
+        return ActivityUtils.forceStop(target, id).also { stopped ->
             if (stopped) Ln.i("$TAG: force-stopped $target")
         }
     }
@@ -339,6 +405,7 @@ class RemoteServiceImpl : RemoteService.Stub() {
     }
 
     private fun stopBackgroundDisplay() {
+        AppWatchdog.rememberPreviewTarget(null)
         gameAudio.restore()
         GameFpsMonitor.stop()
         StaleFrameGuard.stop()
@@ -476,7 +543,11 @@ class RemoteServiceImpl : RemoteService.Stub() {
         StaleFrameGuard.blankIfVacant()
         val background = virtualDisplayMode.get() == DisplayMode.BACKGROUND
         // Prepare before worker submission so its first StartApp cannot race target cleanup.
-        AppWatchdog.prepareRun(if (background) VirtualDisplayManager.getDisplayId() else DefaultDisplayConfig.DISPLAY_NONE)
+        val displayId = if (background) VirtualDisplayManager.getDisplayId() else DefaultDisplayConfig.DISPLAY_NONE
+        val top = if (displayId > 0 && AppWatchdog.previewTargetPackage != null) {
+            (ActivityUtils.probeDisplay(displayId) as? ActivityUtils.DisplayOccupancy.Occupied)?.topPackage
+        } else null
+        AppWatchdog.prepareRun(displayId, top)
         val started = runner.start(runPlanJson)
         if (started) {
             AppWatchdog.startWatching(runner::isRunning)

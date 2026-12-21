@@ -81,6 +81,30 @@ class AppWatchdogTargetTest {
     }
 
     @Test
+    fun `manual game launch has a close target but starts no watchdog`() {
+        AppWatchdog.stopWatching()
+        AppWatchdog.rememberPreviewTarget("game.fgo")
+        assertNull(AppWatchdog.targetPackage)
+        assertEquals("game.fgo", AppWatchdog.cleanupTargetPackage)
+        assertEquals(AppWatchdog.STATE_IDLE, AppWatchdog.state.value)
+        AppWatchdog.rememberPreviewTarget(null)
+        assertNull(AppWatchdog.cleanupTargetPackage)
+    }
+
+    @Test
+    fun `short task retains only a confirmed preview target`() {
+        AppWatchdog.rememberPreviewTarget("game.fgo")
+        AppWatchdog.prepareRun(3, "game.fgo")
+        assertEquals("game.fgo", AppWatchdog.targetPackage)
+        AppWatchdog.stopWatching()
+        assertEquals("game.fgo", AppWatchdog.cleanupTargetPackage)
+        AppWatchdog.prepareRun(3, "other.app")
+        assertNull(AppWatchdog.previewTargetPackage)
+        assertNull(AppWatchdog.targetPackage)
+        assertNull(AppWatchdog.cleanupTargetPackage)
+    }
+
+    @Test
     fun `new run and failed launch clear previous targets`() {
         AppWatchdog.prepareRun(3)
         AppWatchdog.registerTarget("game.fgo", 3)

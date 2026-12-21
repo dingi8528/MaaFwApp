@@ -23,7 +23,7 @@ object ActivityUtils {
     private const val WINDOWING_MODE_FULLSCREEN = 1
 
     // getAppDisplayId：包名无任何运行中任务
-    private const val DISPLAY_NO_TASK = -2
+    internal const val DISPLAY_NO_TASK = -2
 
     // 启动后等待任务出现在目标屏的窗口
     private const val APP_PIN_TIMEOUT_MS = 10_000L
@@ -425,7 +425,7 @@ object ActivityUtils {
      * null = 无法判断（API < Q / 反射失败 / 异常）；[DISPLAY_NO_TASK] = 无运行中任务。
      * 取最近任务而非任意任务：漂移时新任务落在主屏，虚拟屏上可能残留旧任务。
      */
-    private fun getAppDisplayId(packageName: String, diagnostic: String? = null): Int? {
+    internal fun getAppDisplayId(packageName: String, diagnostic: String? = null): Int? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || taskDisplayIdField == null) {
             if (diagnostic != null) Ln.w("taskLocation: phase=$diagnostic package=$packageName query=unavailable sdk=${Build.VERSION.SDK_INT} field=${taskDisplayIdField != null}")
             return null
