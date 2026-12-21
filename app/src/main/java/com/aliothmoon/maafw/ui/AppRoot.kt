@@ -16,6 +16,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -367,6 +368,7 @@ fun AppRoot(
                     // 控制层挂在 WindowManager 上、跨 Activity 存活，由 Application 级单例持有
                     SessionEffect.ShowOverlay -> overlayController.show()
                     SessionEffect.ShowScreenSaver -> screenSaverManager.show()
+                    SessionEffect.PowerOffPanel -> screenSaverActivity?.let(screenSaverManager::showHardware)
 
                     SessionEffect.RestartApp -> Misc.restartApp(context)
 
@@ -406,6 +408,8 @@ fun AppRoot(
             val observer = LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
                     scheduleViewModel.onIntent(ScheduleIntent.RefreshEnvironment)
+                } else if (event == Lifecycle.Event.ON_PAUSE) {
+                    screenSaverManager.endHardware()
                 }
             }
             scheduleLifecycleOwner.lifecycle.addObserver(observer)
@@ -413,6 +417,7 @@ fun AppRoot(
         }
 
         val screenSaverShowing by screenSaverManager.isShowing.collectAsStateWithLifecycle()
+        val manualPanel by screenSaverManager.manualPanel.collectAsStateWithLifecycle()
         val mainUiStateHolder = rememberSaveableStateHolder()
         // 无条件挂在这一层：它注册的 SAF launcher 要活得比 sheet 的显隐久
         LogExportController(
@@ -869,9 +874,16 @@ fun AppRoot(
                 }
             }
             if (screenSaverShowing) {
-                BackHandler { /* 仅滑动条解除屏保，避免返回键改变下层导航。 */ }
+                BackHandler { screenSaverManager.endHardware() }
                 MaaFwTheme(themeStyle = state.themeStyle, darkTheme = true) {
-                    ScreenSaverView(
+                    if (manualPanel) {
+                        Box(
+                            Modifier.fillMaxSize().zIndex(100f).background(Color.Black)
+                                .pointerInput(Unit) {
+                                    detectTapGestures(onDoubleTap = { screenSaverManager.endHardware() })
+                                },
+                        )
+                    } else ScreenSaverView(
                         latestLog = screenSaverManager.latestLog,
                         onUnlock = { scope.launch { screenSaverManager.hide() } },
                         onBrightnessChange = screenSaverManager::setBrightness,

@@ -120,6 +120,16 @@ public final class DisplayManager {
         return getDisplayInfoMethod;
     }
 
+    /** null means unknown. A failed query is not evidence of sleep. */
+    public Integer getDisplayState(int displayId) {
+        try {
+            Object info = getGetDisplayInfoMethod().invoke(manager, displayId);
+            return info == null ? null : info.getClass().getField("state").getInt(info);
+        } catch (ReflectiveOperationException e) {
+            return null;
+        }
+    }
+
     // Android 12 起才有，取不到返回 -1
     public int getDisplayGroupId(int displayId) {
         try {

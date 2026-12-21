@@ -204,6 +204,9 @@ class SessionViewModel(
     /** 失效的 resource 选择写回 null 后 Resolver 不再报，这条提示只留在本进程里，重开即丢 */
     private val staleResourceNotice = MutableStateFlow<Diagnostic?>(null)
 
+    private val gameMuted = MutableStateFlow(false)
+    private var muteJob: Job? = null
+
     val uiState: StateFlow<SessionUiState> = combine(
         projectRepository.state,
         configurationStore.data,
@@ -213,6 +216,7 @@ class SessionViewModel(
     ) { project, config, runner, privileged, settings ->
         buildUiState(project, config, runner, privileged, settings)
     }.flowOn(MaaDispatchers.Default) // resolve 属重计算，不占用主线程
+        .combine(gameMuted) { base, muted -> base.copy(gameMuted = muted) }
         .combine(permissionGateway.watchdogState) { base, wd -> base.copy(watchdogState = wd) }
         .combine(piInstall.state) { base, install -> base.copy(piInstallState = install) }
         .combine(welcomePrompt) { base, welcome -> base.copy(welcomePrompt = welcome) }
@@ -271,6 +275,12 @@ class SessionViewModel(
     private val localeReloadPending = AtomicBoolean(false)
 
     init {
+        viewModelScope.launch {
+            servicePort.serviceState.combine(permissionGateway.watchdogState) { connection, _ -> connection }
+                .collectLatest {
+                    gameMuted.value = servicePort.callWithTimeout(3.seconds) { it.isGameMuted } == true
+                }
+        }
         viewModelScope.launch {
             runnerPort.state.map { it.phase.isBusy }.distinctUntilChanged().collect { busy ->
                 if (!busy && localeReloadPending.compareAndSet(true, false)) projectRepository.reload()
@@ -634,6 +644,8 @@ class SessionViewModel(
             SessionIntent.ApplyForegroundResolution -> applyForegroundResolution()
             SessionIntent.ResetForegroundResolution -> resetForegroundResolution()
             SessionIntent.ShowScreenSaver -> emitEffect(SessionEffect.ShowScreenSaver)
+            SessionIntent.PowerOffPanel -> emitEffect(SessionEffect.PowerOffPanel)
+            SessionIntent.ToggleGameMute -> toggleGameMute()
             SessionIntent.CaptureVirtualDisplay -> captureVirtualDisplay()
             SessionIntent.CloseTargetApp ->
                 if (locked()) emitEffect(SessionEffect.ConfirmCloseTargetApp) else launchCloseTargetApp()
@@ -707,12 +719,29 @@ class SessionViewModel(
         closeTargetJob = viewModelScope.launch { closeTargetApp() }
     }
 
+    private fun toggleGameMute() {
+        if (muteJob?.isActive == true) return
+        muteJob = viewModelScope.launch {
+            val mute = !gameMuted.value
+            val ok = servicePort.callWithTimeout(5.seconds) { it.setGameMuted(mute) }
+            gameMuted.value = servicePort.callWithTimeout(3.seconds) { it.isGameMuted } ?: gameMuted.value
+            val message = when {
+                ok != true || gameMuted.value != mute ->
+                    if (mute) R.string.game_mute_failed else R.string.game_restore_failed
+                mute -> R.string.game_mute_done
+                else -> R.string.game_restore_done
+            }
+            emitEffect(SessionEffect.ShowMessage(uiTextOf(message)))
+        }
+    }
+
     private suspend fun closeTargetApp() {
         val service = servicePort.serviceOrNull() ?: return
         val stopped = servicePort.callWithTimeout(CLOSE_TARGET_TIMEOUT) { it.stopTargetApp() }
         if (stopped != true) Timber.w("stopTargetApp did not succeed (%s), closing the display anyway", stopped)
         try {
             servicePort.callOrRestart(service, "stopVirtualDisplay", DISPLAY_CALL_TIMEOUT_MS) { it.stopVirtualDisplay() }
+            gameMuted.value = servicePort.callWithTimeout(3.seconds) { it.isGameMuted } == true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

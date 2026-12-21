@@ -11,7 +11,6 @@ import com.aliothmoon.maafw.third.wrappers.DisplayManager
 import com.aliothmoon.maafw.third.wrappers.PowerManager
 import com.aliothmoon.maafw.third.wrappers.ServiceManager
 import com.aliothmoon.maafw.third.wrappers.SurfaceControl
-import java.util.concurrent.atomic.AtomicBoolean
 
 object PowerController {
     private const val TAG = "PowerController"
@@ -19,7 +18,7 @@ object PowerController {
 
     // 不落盘：落盘的标记会被被杀的进程留下，下一个进程 destroy 时把用户自己关的屏强行点亮。
     // 进程被杀后面板由用户唤醒时系统恢复
-    private val poweredOff = AtomicBoolean(false)
+    private val panel = PanelPower(::setDisplayPowerInternal) { systemAwake() }
 
     private val keepAliveLock = Any()
     private var keepAliveDisplayId = DefaultDisplayConfig.DISPLAY_NONE
@@ -47,10 +46,7 @@ object PowerController {
         previewKeepAlive: Boolean,
     ): Int? = displayId?.takeIf { taskKeepAlive || (previewKeepAlive && hasOwnPowerGroup(it)) }
 
-    fun setDisplayPower(on: Boolean): Boolean {
-        poweredOff.set(!on)
-        return setDisplayPowerInternal(on)
-    }
+    fun setDisplayPower(on: Boolean): Boolean = if (on) panel.restore() else panel.off()
 
     private fun setDisplayPowerInternal(on: Boolean): Boolean {
         var applyToMultiPhysicalDisplays =
@@ -74,7 +70,7 @@ object PowerController {
 
             val physicalDisplayIds =
                 if (useDisplayControl) DisplayControl.getPhysicalDisplayIds() else SurfaceControl.getPhysicalDisplayIds()
-            if (physicalDisplayIds == null) {
+            if (physicalDisplayIds == null || physicalDisplayIds.isEmpty()) {
                 Ln.e("Could not get physical display ids")
                 return false
             }
@@ -84,7 +80,7 @@ object PowerController {
                 val binder = if (useDisplayControl) DisplayControl.getPhysicalDisplayToken(
                     physicalDisplayId
                 ) else SurfaceControl.getPhysicalDisplayToken(physicalDisplayId)
-                allOk = allOk and SurfaceControl.setDisplayPowerMode(binder, mode)
+                if (binder == null || !SurfaceControl.setDisplayPowerMode(binder, mode)) allOk = false
             }
             return allOk
         }
@@ -152,21 +148,85 @@ object PowerController {
         return woke
     }
 
+    // Reuse the watchdog tick. No screenshots and no extra polling thread.
+    private val sleepProbe = DisplaySleepProbe()
+
+    fun isSleeping(id: Int): Boolean {
+        val independent = hasOwnPowerGroup(id)
+        val state = runCatching { displayManager().getDisplayState(id) }.getOrNull()
+        val canQuery = Build.VERSION.SDK_INT >= AndroidVersions.API_34_ANDROID_14
+        val interactive = when {
+            independent && !canQuery -> null
+            else -> runCatching { powerManager().isScreenOnOrNull(if (independent) id else 0) }.getOrNull()
+        }
+        return sleepProbe.observe(id, state, interactive, independent) {
+            Build.VERSION.SDK_INT >= AndroidVersions.API_36_ANDROID_16 && powerManager().wakeUp(id)
+        }
+    }
+
     fun destroy() {
         stopUserActivityKeepAlive()
-        if (poweredOff.get()) {
-            // 系统已休眠就别点亮：用户关了屏走开，进程这时退出不该把屏点亮；下次唤醒由系统恢复面板
-            if (!systemAwake()) {
-                Ln.i("$TAG: System asleep, leave display power to the system")
-                poweredOff.set(false)
-                return
-            }
-            Ln.i("$TAG: Emergency recovering screen power...")
-            runCatching {
-                setDisplayPower(true)
-            }.onFailure {
-                Ln.e("$TAG: Failed to recover screen power: ${it.message}")
-            }
+        panel.restore()
+    }
+}
+
+/** Partial failures may leave a panel off. Keep ownership until recovery actually succeeds. */
+internal class PanelPower(
+    private val applyMode: (Boolean) -> Boolean,
+    private val awake: () -> Boolean,
+) {
+    private var pending = false
+
+    @Synchronized
+    fun off(): Boolean {
+        // A scheduled run can leave the panel off until Android lights it again.
+        // Reissue the command on the next request even when that old flag remains.
+        if (!awake()) return false
+        pending = true
+        if (apply(false)) return true
+        restore()
+        return false
+    }
+
+    @Synchronized
+    fun restore(): Boolean {
+        if (!pending) return true
+        // A real sleep/wake cycle belongs to Android, including any lock screen.
+        if (awake() && !apply(true)) return false
+        pending = false
+        return true
+    }
+
+    private fun apply(on: Boolean): Boolean = runCatching { applyMode(on) }
+        .onFailure { Ln.w("PanelPower: on=$on failed", it) }
+        .getOrDefault(false).also { Ln.i("PanelPower: on=$on success=$it") }
+}
+
+/** Require two consecutive samples. An independent display gets one wake attempt per episode. */
+internal class DisplaySleepProbe {
+    private var lastId: Int? = null
+    private var samples = 0
+
+    @Synchronized
+    fun observe(id: Int, state: Int?, interactive: Boolean?, independent: Boolean, wake: () -> Boolean): Boolean {
+        if (lastId != id) {
+            lastId = id
+            samples = 0
         }
+        val sleeping = state == android.view.Display.STATE_OFF ||
+            state == android.view.Display.STATE_DOZE || state == android.view.Display.STATE_DOZE_SUSPEND ||
+            interactive == false
+        if (!sleeping) {
+            if (samples >= 2) Ln.i("DisplaySleep: display=$id no longer asleep or unknown")
+            samples = 0
+            return false
+        }
+        samples++
+        if (samples == 2) {
+            val requested = independent && runCatching { wake() }.getOrDefault(false)
+            Ln.w("DisplaySleep: display=$id state=$state interactive=$interactive wakeRequested=$requested")
+            if (requested) return false
+        }
+        return samples >= 2
     }
 }

@@ -427,7 +427,10 @@ class AutoSleepHook(private val servicePort: PrivilegedServicePort) : RunEnvHook
  * 只在后台模式、且本轮开始时设备没在用才关：人正拿着手机就把屏关了说不过去。面板关着时系统仍算亮屏，
  * 按电源键由系统点亮；特权进程退出时系统还醒着才兜底点亮。结果如实落进触发日志的步骤
  */
-class ScreenPowerOffHook(private val servicePort: PrivilegedServicePort) : RunEnvHook {
+class ScreenPowerOffHook(
+    private val servicePort: PrivilegedServicePort,
+    private val fallback: RunScreenSaver? = null,
+) : RunEnvHook {
 
     override val id: String = "screen-power-off"
     override val anchor: Anchor = Anchor.AfterAccepted
@@ -441,6 +444,14 @@ class ScreenPowerOffHook(private val servicePort: PrivilegedServicePort) : RunEn
             return EngageResult.Skipped()
         }
         if (!servicePort.callOrDefault("setDisplayPowerSync", false) { it.setDisplayPowerSync(false) }) {
+            when (fallback?.show()) {
+                ScreenSaverShow.SHOWN -> {
+                    ctx.journal.warn(ctx.executionId, uiTextOf(R.string.panel_fallback))
+                    return EngageResult.Engaged(Release { fallback.hide() })
+                }
+                ScreenSaverShow.ALREADY_SHOWN -> return EngageResult.Skipped()
+                else -> Unit
+            }
             val reason = uiTextOf(R.string.run_log_screen_power_off_failed)
             ctx.journal.warn(ctx.executionId, reason)
             return EngageResult.Failed(reason)

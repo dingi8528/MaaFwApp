@@ -494,6 +494,21 @@ class EnvironmentHooksTest {
         assertTrue(service.displayPowerSyncCalls.isEmpty())
     }
 
+    @Test
+    fun `panel failure owns only a newly shown fallback`() = runTest {
+        val service = FakePrivilegedService().apply { displayPowerSyncResult = false }
+        val ctx = scheduleContext(ScheduleRunOptions(hardwareScreenOff = true))
+        ctx.deviceAtStart.set(IDLE)
+        for (outcome in ScreenSaverShow.entries) {
+            val saver = RecordingScreenSaver(outcome)
+            val result = ScreenPowerOffHook(FakePrivilegedServicePort(service), saver).engage(ctx)
+            result.releaseOrNull()?.invoke(RunEndReason.Ran(ExecutionResult.Completed(emptyList())))
+            assertEquals(if (outcome == ScreenSaverShow.SHOWN) 1 else 0, saver.shown)
+            assertEquals(if (outcome == ScreenSaverShow.SHOWN) 1 else 0, saver.hidden)
+            assertEquals(outcome == ScreenSaverShow.FAILED, result is EngageResult.Failed)
+        }
+    }
+
     /** 失败如实记进触发日志的步骤，但不拦整轮 */
     @Test
     fun `screen power off failure is reported`() = runTest {

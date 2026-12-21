@@ -178,6 +178,8 @@ interface RemoteService {
 
     /** 当前帧编码成 JPEG 直接回传（长边缩到 1280）；无帧或失败返回 null。完成推送附图用 */
     byte[] captureFrameJpeg(int quality) = 93;
+    boolean setGameMuted(boolean muted) = 94;
+    boolean isGameMuted() = 95;
 
     /** 后台虚拟屏上的目标游戏帧率；未监控返回 -1 */
     float getGameFps() = 76;

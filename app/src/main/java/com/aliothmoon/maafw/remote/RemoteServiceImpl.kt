@@ -19,6 +19,8 @@ import com.aliothmoon.maafw.remote.internal.GameFpsMonitor
 import com.aliothmoon.maafw.remote.internal.GestureRecorder
 import com.aliothmoon.maafw.remote.internal.PermissionGrantHelper
 import com.aliothmoon.maafw.service.AccessibilityHelperService
+import com.aliothmoon.maafw.privileged.WatchdogState
+import com.aliothmoon.maafw.remote.internal.GameAudio
 import com.aliothmoon.maafw.remote.internal.PowerController
 import com.aliothmoon.maafw.remote.internal.PrimaryDisplayManager
 import com.aliothmoon.maafw.remote.internal.ScreenManager
@@ -57,6 +59,7 @@ class RemoteServiceImpl : RemoteService.Stub() {
 
     private val virtualDisplayMode = AtomicInteger(DisplayMode.BACKGROUND)
     private val appPid = AtomicInteger(0)
+    private val gameAudio = GameAudio()
     private val destroyed = AtomicBoolean(false)
     private var piRoot: String? = null
 
@@ -82,6 +85,7 @@ class RemoteServiceImpl : RemoteService.Stub() {
     init {
         RemoteBootTrace.mark("CTOR_START")
         Workarounds.apply()
+        if (!gameAudio.restore()) Ln.w("$TAG: pending game audio recovery")
         // 正常退出走 ProcessExit 的 halt 不经这里，只兜直接 System.exit 的路径
         Runtime.getRuntime().addShutdownHook(
             Thread { runCatching(::cleanup) }.apply { name = "remote-shutdown-hook" }
@@ -123,14 +127,24 @@ class RemoteServiceImpl : RemoteService.Stub() {
      */
     override fun watchdogState(): Int {
         val state = AppWatchdog.state.value
+        if (state == AppWatchdog.STATE_APP_DIED) gameAudio.restoreIfTargetChanged(null)
+        AppWatchdog.targetPackage?.let { gameAudio.restoreIfTargetChanged(it) }
+        if (state != AppWatchdog.STATE_IDLE && state != AppWatchdog.STATE_WATCHING) return state
+        val displayId = backgroundDisplayId() ?: return state
+        if (PowerController.isSleeping(displayId)) return WatchdogState.DISPLAY_ASLEEP.aidlValue
         if (state != AppWatchdog.STATE_IDLE) return state
-        val displayId = VirtualDisplayManager.getDisplayId()
-        if (displayId == DefaultDisplayConfig.DISPLAY_NONE) return state
         val target = AppWatchdog.targetPackage
         val onDisplay = if (target != null) {
             ActivityUtils.isAppOnDisplay(target, displayId)
         } else {
-            ActivityUtils.probeDisplay(displayId) is ActivityUtils.DisplayOccupancy.Occupied
+            when (ActivityUtils.probeDisplay(displayId)) {
+                ActivityUtils.DisplayOccupancy.Empty -> {
+                    gameAudio.restoreIfTargetChanged(null)
+                    false
+                }
+                is ActivityUtils.DisplayOccupancy.Occupied -> true
+                ActivityUtils.DisplayOccupancy.Unknown -> false
+            }
         }
         return if (onDisplay) AppWatchdog.STATE_READY else state
     }
@@ -174,7 +188,18 @@ class RemoteServiceImpl : RemoteService.Stub() {
         return XmsfFirewall.setNetworkingEnabled(packageName, enabled)
     }
 
+    override fun isGameMuted(): Boolean = gameAudio.muted()
+
+    override fun setGameMuted(muted: Boolean): Boolean = synchronized(DisplayLifecycle.lock) {
+        if (!muted) return gameAudio.restore()
+        val id = backgroundDisplayId() ?: return false
+        val pkg = AppWatchdog.targetPackage ?: AppWatchdog.cleanupTargetPackage ?: return false
+        if (!ActivityUtils.isAppOnDisplay(pkg, id)) return false
+        gameAudio.mute(pkg)
+    }
+
     override fun stopTargetApp(): Boolean {
+        gameAudio.restore()
         val target = AppWatchdog.cleanupTargetPackage ?: run {
             Ln.i("$TAG: stopTargetApp skipped, watchdog never acquired a target")
             return false
@@ -314,6 +339,7 @@ class RemoteServiceImpl : RemoteService.Stub() {
     }
 
     private fun stopBackgroundDisplay() {
+        gameAudio.restore()
         GameFpsMonitor.stop()
         StaleFrameGuard.stop()
         VirtualDisplayManager.stop()
@@ -589,6 +615,7 @@ class RemoteServiceImpl : RemoteService.Stub() {
         step("game fps") { GameFpsMonitor.stop() }
         step("screen size") { ScreenManager.destroy() }
         step("power") { PowerController.destroy() }
+        step("game audio") { gameAudio.restore() }
         // 排在拆屏之前：拆屏要排在卡住的显示调用后面等锁，被退出期限掐掉时断网规则还留在 netd 里，得等下次拉起才放开
         step("xmsf") { XmsfFirewall.restoreIfNeeded() }
         step("primary display") { PrimaryDisplayManager.stop() }

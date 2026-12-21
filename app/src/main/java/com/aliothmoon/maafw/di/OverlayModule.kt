@@ -24,6 +24,8 @@ val overlayModule = module {
     single {
         ScreenSaverOverlayManager(
             focusDispatcher = get(),
+            service = get(),
+            runner = get(),
             appSettings = get(),
         )
     }

@@ -26,6 +26,13 @@ import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -152,6 +159,24 @@ internal fun TasksQuickOptionsPanel(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val confirmPower = remember { mutableStateOf(false) }
+    if (confirmPower.value) {
+        AlertDialog(
+            onDismissRequest = { confirmPower.value = false },
+            title = { Text(stringResource(R.string.quick_panel_power)) },
+            text = { Text(stringResource(R.string.panel_info)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmPower.value = false
+                    onDismiss()
+                    onIntent(SessionIntent.PowerOffPanel)
+                }) { Text(stringResource(R.string.dialog_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmPower.value = false }) { Text(stringResource(R.string.dialog_cancel)) }
+            },
+        )
+    }
     val scrimInteraction = remember { MutableInteractionSource() }
     val cardInteraction = remember { MutableInteractionSource() }
     // 同窗口浮层、没有遮罩：玻璃配色的 surface 只有 82% 不透明，会透出下层任务列表
@@ -178,7 +203,7 @@ internal fun TasksQuickOptionsPanel(
                 shadowElevation = MaaTheme.style.cardElevation,
             ) {
                 Column(
-                    modifier = Modifier.padding(MaaDesignTokens.Spacing.md),
+                    modifier = Modifier.verticalScroll(rememberScrollState()).padding(MaaDesignTokens.Spacing.md),
                     verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm),
                 ) {
                     GroupLabel(stringResource(R.string.quick_actions_title))
@@ -220,6 +245,27 @@ internal fun TasksQuickOptionsPanel(
                                     onDismiss()
                                     onIntent(SessionIntent.ShowOverlay)
                                 },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                    if (state.runMode == RunMode.BACKGROUND) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm),
+                        ) {
+                            ActionTile(
+                                icon = Icons.Outlined.Nightlight,
+                                label = stringResource(R.string.quick_panel_power),
+                                accent = MaterialTheme.colorScheme.tertiary,
+                                onClick = { confirmPower.value = true },
+                                modifier = Modifier.weight(1f),
+                            )
+                            ActionTile(
+                                icon = if (state.gameMuted) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
+                                label = stringResource(if (state.gameMuted) R.string.quick_restore else R.string.quick_mute),
+                                accent = MaterialTheme.colorScheme.primary,
+                                onClick = { onIntent(SessionIntent.ToggleGameMute) },
                                 modifier = Modifier.weight(1f),
                             )
                         }

@@ -61,6 +61,55 @@ class PowerControllerTest {
         unmockkStatic(SurfaceControl::class, Ln::class, SystemClock::class)
     }
 
+    @Test
+    fun partialFailureRollsBackImmediatelyAndRetriesIfNeeded() {
+        val calls = mutableListOf<Boolean>()
+        val panel = PanelPower({ calls += it; calls.size == 3 }) { true }
+        assertFalse(panel.off())
+        assertEquals(listOf(false, true), calls)
+        assertTrue(panel.restore())
+        assertTrue(panel.restore())
+        assertEquals(listOf(false, true, true), calls)
+    }
+
+    @Test
+    fun repeatAfterSystemWakeCanTurnOffAgain() {
+        val calls = mutableListOf<Boolean>()
+        val panel = PanelPower({ calls += it; true }) { true }
+        assertTrue(panel.off())
+        assertTrue(panel.off())
+        assertTrue(panel.restore())
+        assertEquals(listOf(false, false, true), calls)
+    }
+
+    @Test
+    fun sharedDisplayNeverWakesAndUnknownDoesNotMeanSleep() {
+        val probe = DisplaySleepProbe()
+        var wakes = 0
+        repeat(3) { assertFalse(probe.observe(5, null, null, false) { ++wakes > 0 }) }
+        assertFalse(probe.observe(5, null, false, false) { ++wakes > 0 })
+        assertTrue(probe.observe(5, null, false, false) { ++wakes > 0 })
+        assertFalse(probe.observe(5, null, true, false) { ++wakes > 0 })
+        assertEquals(0, wakes)
+    }
+
+    @Test
+    fun wakeOnlyOncePerIndependentSleepAndResetAcrossDisplays() {
+        val probe = DisplaySleepProbe()
+        var wakes = 0
+        fun sample(id: Int) = probe.observe(id, android.view.Display.STATE_OFF, null, true) { ++wakes > 0 }
+        assertFalse(sample(4))
+        assertFalse(sample(5))
+        assertFalse(sample(5))
+        assertTrue(sample(5))
+        assertTrue(sample(5))
+        assertEquals(1, wakes)
+        assertFalse(probe.observe(5, android.view.Display.STATE_ON, true, true) { false })
+        assertFalse(sample(5))
+        assertFalse(sample(5))
+        assertEquals(2, wakes)
+    }
+
     /** 关屏失败也留恢复标记，多屏可能只关掉了一部分 */
     @Test
     fun destroy_restoresWhileAwake() {

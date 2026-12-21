@@ -6,6 +6,16 @@ import android.view.Display
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
+import android.widget.Toast
+import com.aliothmoon.maafw.R
+import com.aliothmoon.maafw.privileged.PrivilegedServicePort
+import com.aliothmoon.maafw.privileged.PrivilegedServiceState
+import com.aliothmoon.maafw.privileged.callWithTimeout
+import com.aliothmoon.maafw.runner.RunnerPort
+import com.aliothmoon.maafw.runner.isBusy
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.time.Duration.Companion.seconds
 import com.aliothmoon.maafw.domain.RunMode
 import com.aliothmoon.maafw.runner.FocusDispatcher
 import com.aliothmoon.maafw.runner.ScreenSaverShow
@@ -28,6 +38,8 @@ import timber.log.Timber
 class ScreenSaverOverlayManager(
     private val focusDispatcher: FocusDispatcher,
     private val appSettings: AppSettingsGateway,
+    private val service: PrivilegedServicePort,
+    private val runner: RunnerPort,
 ) {
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private val presentation = ScreenSaverPresentation()
@@ -36,20 +48,70 @@ class ScreenSaverOverlayManager(
     val latestLog: StateFlow<String?> = _latestLog.asStateFlow()
     val isShowing: StateFlow<Boolean> = presentation.isShowing
 
+    private var manualSession = false
+    private val powerLock = Mutex()
+    private val _manualPanel = MutableStateFlow(false)
+    val manualPanel = _manualPanel.asStateFlow()
+
+    /** The dim overlay stays underneath as a touch guard and as fallback on incompatible devices. */
+    fun showHardware(activity: Activity) {
+        scope.launch {
+            powerLock.withLock {
+                if (show() != ScreenSaverShow.SHOWN) {
+                    Toast.makeText(activity, R.string.panel_unavailable, Toast.LENGTH_LONG).show()
+                    return@launch
+                }
+                manualSession = true
+                _manualPanel.value = true
+                val ok = service.callWithTimeout(4.seconds) { it.setDisplayPowerSync(false) }
+                if (ok != true) {
+                    // A timeout is ambiguous. Roll back even if the binder reply was lost.
+                    if (service.serviceOrNull() != null) restorePower()
+                    _manualPanel.value = false
+                    Toast.makeText(activity, R.string.panel_fallback, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    fun endHardware() {
+        if (manualSession) scope.launch { hide() }
+    }
+
+    private suspend fun restorePower() {
+        repeat(2) {
+            if (service.callWithTimeout(4.seconds) { it.setDisplayPowerSync(true) } == true) return
+        }
+        Timber.w("Panel restore not confirmed")
+        presentation.warnRestoreFailed()
+    }
+
     fun bindHostActivity(activity: Activity) {
         presentation.bind(activity)
         if (!isShowing.value) stopLogRelay()
     }
 
     fun unbindHostActivity(activity: Activity) {
-        if (presentation.unbind(activity)) stopLogRelay()
+        if (presentation.unbind(activity)) {
+            endHardware()
+            stopLogRelay()
+        }
     }
 
-    /**
-     * 运行期的自动盖与撤归 `ScreenSaverHook`，这里只管切到前台模式时撤掉。
-     * 原先在这里跟着 phase 盖撤，与挂载物两头各管：关屏那轮照样盖上，收尾还没走到就先撤了
-     */
+    /** 只回收手动硬件熄屏及其回退屏保。自动屏保仍由 ScreenSaverHook 管理。 */
     fun setup() {
+        scope.launch {
+            var busy = false
+            runner.state.collect {
+                if (busy && !it.phase.isBusy) endHardware()
+                busy = it.phase.isBusy
+            }
+        }
+        scope.launch {
+            service.serviceState.collect {
+                if (it != PrivilegedServiceState.Connected) endHardware()
+            }
+        }
         scope.launch {
             appSettings.runMode.collect { mode ->
                 if (mode == RunMode.FOREGROUND) hide()
@@ -71,8 +133,13 @@ class ScreenSaverOverlayManager(
     }
 
     suspend fun hide() = withContext(Dispatchers.Main.immediate) {
-        presentation.hide()
-        stopLogRelay()
+        powerLock.withLock {
+            if (_manualPanel.value) restorePower()
+            manualSession = false
+            _manualPanel.value = false
+            presentation.hide()
+            stopLogRelay()
+        }
     }
 
     private fun startLogRelay() {
@@ -98,6 +165,10 @@ internal class ScreenSaverPresentation {
     private val dimming = ScreenSaverWindowDimming()
     private val _isShowing = MutableStateFlow(false)
     val isShowing: StateFlow<Boolean> = _isShowing.asStateFlow()
+
+    fun warnRestoreFailed() {
+        activity.get()?.let { Toast.makeText(it, R.string.panel_restore_failed, Toast.LENGTH_LONG).show() }
+    }
 
     fun bind(host: Activity) {
         if (activity.get() === host) return

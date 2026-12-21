@@ -21,6 +21,7 @@ object ShellDirs {
 
     /** 强制分辨率状态标志，ScreenManager 跨进程读写 */
     val SCREEN_FLAG = File("$BASE/maa_screen_flag_$PKG")
+    val GAME_AUDIO = File("$BASE/maa_game_audio_$PKG")
 
     /** JNA 解压临时目录：app 私有目录 shell 身份写不进，指到 shell 可写位置 */
     const val JNA_TMPDIR = BASE

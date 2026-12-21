@@ -201,12 +201,14 @@ internal enum class PreviewBadgeStatus {
     RUNNING,
     APP_STOPPED,
     DISPLAY_DRIFT,
+    ASLEEP,
     READY,
     IDLE,
 }
 
 // 结合 running 消掉 2s 看门狗轮询滞后：刚开跑不等首拍即显示绿点，刚停下也不残留绿点或旧坏态
 internal fun resolvePreviewBadgeStatus(state: WatchdogState, running: Boolean): PreviewBadgeStatus = when {
+    state == WatchdogState.DISPLAY_ASLEEP -> PreviewBadgeStatus.ASLEEP
     !running -> if (state == WatchdogState.READY) PreviewBadgeStatus.READY else PreviewBadgeStatus.IDLE
     state == WatchdogState.APP_DIED -> PreviewBadgeStatus.APP_STOPPED
     state == WatchdogState.DISPLAY_DRIFT -> PreviewBadgeStatus.DISPLAY_DRIFT
@@ -223,6 +225,8 @@ private fun WatchdogStatusBadge(status: PreviewBadgeStatus, modifier: Modifier =
             Color(0xFFF44336) to stringResource(R.string.virtual_display_game_stopped)
         PreviewBadgeStatus.DISPLAY_DRIFT ->
             Color(0xFFF44336) to stringResource(R.string.virtual_display_app_drifted)
+        PreviewBadgeStatus.ASLEEP ->
+            Color(0xFFFF9800) to stringResource(R.string.virtual_display_asleep_badge)
         PreviewBadgeStatus.READY ->
             Color(0xFF2196F3) to stringResource(R.string.virtual_display_ready)
         PreviewBadgeStatus.IDLE ->

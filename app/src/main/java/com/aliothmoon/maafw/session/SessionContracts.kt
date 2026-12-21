@@ -69,6 +69,7 @@ data class SessionUiState(
     val saveOnError: Boolean = true,
     val runMode: RunMode = RunMode.BACKGROUND,
     val overlayControlMode: OverlayControlMode = OverlayControlMode.FLOAT_BALL,
+    val gameMuted: Boolean = false,
     val screenSaverEnabled: Boolean = false,
     /** 全局的跑完关目标应用；与 ScheduleStrategy 上的同名选项并存，本项优先 */
     val closeAppAfterTask: Boolean = false,
@@ -302,6 +303,8 @@ sealed interface SessionIntent {
 
     /** 不等运行开始，立刻盖上屏保；同样要 Application 上下文 */
     data object ShowScreenSaver : SessionIntent
+    data object PowerOffPanel : SessionIntent
+    data object ToggleGameMute : SessionIntent
 
     /** 存一张虚拟屏当前画面到 log/manual/，随日志导出带走 */
     data object CaptureVirtualDisplay : SessionIntent
@@ -411,6 +414,7 @@ sealed interface SessionEffect {
      */
     data object ShowOverlay : SessionEffect
     data object ShowScreenSaver : SessionEffect
+    data object PowerOffPanel : SessionEffect
 
     /** 调试模式已启用并落盘，重启 App 让日志管线以新状态起来（对齐 MaaMeow） */
     data object RestartApp : SessionEffect

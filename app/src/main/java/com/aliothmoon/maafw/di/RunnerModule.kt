@@ -224,7 +224,7 @@ val runnerModule = module {
                 // 调用时才取：OverlayController 经 SessionViewModel 依赖 RunLauncher，构造期取会成环
                 OverlayClearHook { get<OverlayController>().awaitPanelCleared() },
                 KeepAliveHook(get()),
-                ScreenPowerOffHook(get()),
+                ScreenPowerOffHook(get(), get()),
                 GameFpsHook(get()),
                 DisplayHazardNoticeHook(get(), get()),
                 WatchdogNoticeHook(

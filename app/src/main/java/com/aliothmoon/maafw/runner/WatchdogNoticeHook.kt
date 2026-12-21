@@ -51,7 +51,7 @@ class WatchdogNoticeHook(
                 // 上一轮留下的坏状态还没被 2s 轮询刷掉，别拿它当本轮的事
                 .dropWhile { it.isLost }
                 .distinctUntilChanged()
-                .filter { it.isLost }
+                .filter { it.isLost || it == WatchdogState.DISPLAY_ASLEEP }
                 .collect { state ->
                     val packageName = targetPackage()
                     val notice = describe(state, packageName)
@@ -63,13 +63,15 @@ class WatchdogNoticeHook(
         return EngageResult.Engaged { job.cancel() }
     }
 
-    private fun describe(state: WatchdogState, packageName: String?) = uiTextOf(
-        when (state) {
-            WatchdogState.APP_DIED -> R.string.run_log_app_process_gone
-            else -> R.string.run_log_app_left_display
-        },
-        packageName?.let(::uiTextFormatted) ?: uiTextOf(R.string.run_log_app_unknown),
-    )
+    private fun describe(state: WatchdogState, packageName: String?) =
+        if (state == WatchdogState.DISPLAY_ASLEEP) uiTextOf(R.string.virtual_display_asleep)
+        else uiTextOf(
+            when (state) {
+                WatchdogState.APP_DIED -> R.string.run_log_app_process_gone
+                else -> R.string.run_log_app_left_display
+            },
+            packageName?.let(::uiTextFormatted) ?: uiTextOf(R.string.run_log_app_unknown),
+        )
 
     /** 包名只有特权进程知道：外壳不维护包名表，`start_app` 的目标来自 pipeline */
     private suspend fun targetPackage(): String? = withContext(MaaDispatchers.IO) {
